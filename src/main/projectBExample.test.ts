@@ -128,4 +128,31 @@ describe("professor's Project B example", () => {
         expect(jobs('esp02')).toBe(6);
         expect(jobs('sS1')).toBe(0);
     });
+    it('serves every request through Ps02, since sS1 (SS) does not run yet (DEC-56, DEC-57)', () => {
+        const sim = createSimulator(loaded().config);
+        sim.runAll();
+        const snapshot = sim.getLatestSnapshot();
+        const run = (id: string, index = 0) =>
+            snapshot.executions
+                .filter((s) => s.job.taskId === id && s.job.index === index)
+                .map((s) => [s.start, s.end, s.server]);
+
+        // Ps02 (capacity 3, period 15) starts at 5: the queue by deadline is
+        // "15" #0, A01 and a003, and t01 (period 10) outranks the server.
+        expect(run('15', 0)).toEqual([[5, 7, 'Ps02']]);
+        expect(run('A01')).toEqual([[7, 8, 'Ps02']]);
+        expect(run('a003')).toEqual([[22, 23, 'Ps02']]);
+        expect(run('a2')).toEqual([
+            [23, 25, 'Ps02'],
+            [35, 38, 'Ps02'],
+        ]);
+        for (const tcb of snapshot.tasks) {
+            if (tcb.definition.kind === 'periodic') continue;
+            for (const job of tcb.jobs) {
+                expect(job.state).toBe('completed');
+                expect(job.servedBy).toBe('Ps02');
+            }
+        }
+        expect(snapshot.executions.some((s) => s.server === 'sS1')).toBe(false);
+    });
 });

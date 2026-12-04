@@ -30,6 +30,9 @@ afirma que os modulos planejados ja existem.
 - [Escalonabilidade](../src/core/schedulability.ts): utilizacao, teto e
   admissao de uma tarefa, funcoes puras compartilhadas pela carga e, depois,
   pela edicao (DEC-54).
+- [Servidores](../src/core/servers.ts): orcamento dos servidores BS, PS e DS
+  (reposicao, debito, descarte), fila compartilhada e oferta de requisicoes a
+  politica com a prioridade do servidor (DEC-55, DEC-56).
 
 - [Snapshot](../src/core/snapshot.ts): estado inicial e copia profunda congelada.
 - [Consistencia](../src/core/consistency.ts): `findInconsistencies` confere os
@@ -2365,8 +2368,8 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
        equipe). PS, DS e SS exigem periodo >= 1 e duracao >= 1; BS valida os
        campos e a carga avisa, um aviso por campo, que duracao e periodo sao
        ignorados. `maxJobs` de servidor e 0, sem `nextActivation`, e ele ja
-       conta como terminado: nao impede o termino (DEC-49). O motor ainda nao
-       executa servidores nesta fatia.
+       conta como terminado: nao impede o termino (DEC-49). O motor executa
+       BS, PS e DS desde DEC-56.
     3. Periodo: 0 ou vazio fica 0 (aperiodica, um job no ingresso, DEC-09);
        negativo e esporadica, com `|periodo|` como intervalo minimo. So um
        inteiro negativo exato e esporadica; outro valor invalido cai em
