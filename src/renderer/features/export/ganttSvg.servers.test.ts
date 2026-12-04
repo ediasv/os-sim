@@ -31,6 +31,8 @@ describe('buildGanttSvg with servers', () => {
     it('is well formed and shows the server bar hatched in its color', () => {
         expect(svg.startsWith('<?xml')).toBe(true);
         expect(svg.endsWith('</svg>')).toBe(true);
+        // A request without deadline never leaks the internal value.
+        expect(svg).not.toContain('Infinity');
         expect(svg).toContain('data-state="server-run"');
         expect(svg).toContain('<pattern id="server-hatch-0"');
         expect(svg).toContain('fill="url(#server-hatch-0)"');
