@@ -14,6 +14,7 @@ import { projectSystem } from '../system/system';
 import InspectionPanel from './InspectionPanel.vue';
 import {
     describeService,
+    inspectionTaskStatusLabels,
     projectInspection,
     taskTypeLabel,
 } from './inspection';
@@ -61,6 +62,28 @@ describe('projectInspection with servers', () => {
             sporadic: null,
         });
         expect(task('A1').server).toBeNull();
+    });
+
+    it('gives a server a status of its own, not a wait for a next activation', () => {
+        const label = (d: typeof data, id: string) =>
+            inspectionTaskStatusLabels[
+                d.tasks.find((t) => t.definition.id === id)!.status
+            ];
+        // PS1 spent its only unit on A3 and has none left until tick 6.
+        expect(label(data, 'PS1')).toBe('Servidor sem capacidade');
+        const fresh = projectInspection(simulate(SPORADIC, 1));
+        expect(label(fresh, 'SS1')).toBe('Servidor com capacidade');
+        const background = projectInspection(
+            simulate(
+                `RM;5;1
+BS1;005500;0;3;6;6;
+A1;000099;0;2;0;0;`,
+                1,
+            ),
+        );
+        expect(label(background, 'BS1')).toBe('Servidor de background');
+        // Requests keep the statuses of any other task.
+        expect(label(data, 'A1')).not.toMatch(/Servidor/);
     });
 
     it('tells who serves each request, or the queue', () => {
