@@ -2451,8 +2451,7 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
   o arquivo sem o teste (`parseConfig` + `requireValidConfig`) para manter a
   conferencia da perda de prazo. A inclusao e edicao durante a simulacao e a
   exibicao de U e do teto ficam para a fatia de edicao e interface. A edicao
-  foi feita em DEC-59; a exibicao de U e do teto fica para a fatia de
-  interface.
+  foi feita em DEC-59; a exibicao de U e do teto foi feita em DEC-58.
 
 ### DEC-55: Requisicoes, fila compartilhada e aperiodicas sem servidor
 
@@ -2720,7 +2719,8 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
   recusa e aceita por A.3.4).
 - Consequencias: testes de edicao anteriores que usavam cargas acima do teto
   ganharam folga (duracao menor, periodos maiores ou mais CPUs); a exibicao de U
-  e do teto na interface fica para a fatia de inspecao. Verificacao:
+  e do teto na interface foi feita na fatia de inspecao (DEC-58, item 5).
+  Verificacao:
   `src/core/simulator.edit.schedulability.test.ts`, `src/core/edit.test.ts`,
   `src/renderer/features/editing/*.test.ts`,
   `src/renderer/features/configuration/*.test.ts` e `src/renderer/App.test.ts`.

@@ -797,6 +797,42 @@ Issues `[Docs]`, sem fase no Project.
 
 ## Trabalho atual
 
+- Projeto B implementado e publicado como pilha de 10 PRs em rascunho, #150 a
+  #159 (2026-12-03; pilha em 2026-12-04; defesa B em 2026-12-07). Objetivo: B.1 a B.4 (tarefas aperiodica e esporadica, servidores
+  BS, PS, DS e SS, teste de escalonabilidade, Gantt e inspecao). Por fatia:
+    1. DEC-53 e DEC-54 (REQ-11 e REQ-12): `kind`/`serverKind`/`events`, periodo 0
+       aperiodica, esporadicas com instantes, prazo 0 como infinito, teste de
+       utilizacao na carga com a tarefa reprovada recusada e avisada, demo 11.
+    2. DEC-55 e DEC-56 (REQ-13): estado do servidor no TCB, fila compartilhada,
+       BS, PS e DS, `servedBy`, eventos de capacidade, progresso e consistencia.
+    3. DEC-57: SS (`replenishments`, `activeSince`, `activeConsumed`), figura 2.17.
+    4. DEC-58 (REQ-09, REQ-13): Gantt e SVG com linha do servidor (hachura),
+       borda tracejada nas requisicoes servidas, marcadores e legenda; inspecao
+       do tipo, do orcamento, de quem atende, fila compartilhada, U e teto.
+       Acabamento: intervalo ativo e reposicoes do SS na inspecao, status proprio
+       de servidor na lista, fila na ordem exportada pelo nucleo (`queueOrder`),
+       formularios lendo `kind` da projecao.
+    5. DEC-59 (REQ-05, REQ-11 a REQ-13): teste de escalonabilidade na edicao e
+       inclusao de aperiodica e esporadica, com recusa em portugues e sem
+       aplicacao parcial.
+       Verificacao executada: `npm test` 1727 passam e 1 ignorado (linha de base
+       1457 antes do Projeto B); `npm run lint` e `npm run typecheck` sem erros.
+       Cada PR da pilha passa sozinho em `npm test`, `npm run lint` e `npm run
+       typecheck`. A entrega em 20 arquivos (PR #142) ainda nao esta em `main`;
+       ao integra-la, o mapeamento de `scripts/build-submission.mjs` precisa
+       incluir os modulos novos `src/core/taskKind.ts`,
+       `src/core/schedulability.ts` e `src/core/servers.ts`. Figuras 2.14 a 2.17 conferidas tick a tick e o exemplo
+       do professor roda ate o fim. Nao verificado: a janela Electron
+       (`npm start` abre, mas a interacao nao foi possivel: o pedido de acesso ao
+       app nao foi respondido; Gantt, hachura, borda tracejada, inspecao e
+       exportacao SVG so por testes de componente e de modelo) e o pacote no
+       ambiente-alvo. Perguntas abertas com o professor: prioridade de aperiodica
+       sem servidor no RM e no EDF sem prazo; esporadica servida contada no teste
+       e DS/SS como C/P (`SPORADIC_COUNTS_WITH_SERVER` em `schedulability.ts`);
+       intervalo minimo violado como erro ou aviso (`parseSporadicEvents`); mutex e
+       E/S fora do escopo. Proximo passo: conferir a janela Electron com a demo 11,
+       aprovar DEC-53 a DEC-59 e abrir as issues no GitHub Project.
+
 - #147 implementada, aguardando revisao (2026-11-08): parar a simulacao quando
   so restarem tarefas suspensas (DEC-52). Objetivo: evitar que "Avancar tick"
   avance o relogio sem fim. Escopo: progresso `suspended` no nucleo, recusa de

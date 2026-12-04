@@ -8,8 +8,7 @@ Parte A com tarefas aperiodicas, esporadicas, servidores e teste de
 escalonabilidade; o desenho aprovado esta em
 [Desenho do Projeto B](superpowers/specs/2026-12-03-projeto-b-design.md) e a
 primeira fatia entregue e a carga do arquivo, os tipos de tarefa e o teste
-(REQ-11 e REQ-12); a segunda, os servidores BS, PS, DS e SS no motor
-(REQ-13). Comecar pelo nucleo e testes; construir a interface depois.
+(REQ-11 e REQ-12); a segunda, os servidores BS, PS, DS e SS no motor (REQ-13). Comecar pelo nucleo e testes; construir a interface depois.
 DM, mutex, E/S e comunicacao nao fazem parte desta entrega.
 
 - [Enunciado v0.7](references/objetivo-do-trabalho.pdf): fonte normativa dos requisitos
@@ -286,15 +285,15 @@ capitulo 2.8.1 (apoio). O SS segue DEC-57.
   portugues, alterar ingresso, duracao, periodo, prazo ou estado de servidor,
   exclui-lo, incluir tarefa com ID de servidor e forcar requisicao; incluir
   aperiodica (periodo 0) e esporadica (periodo negativo, com instantes) e
-  aceito e passa pelo teste (DEC-59); a cor segue editavel e suspender uma
-  requisicao a tira da oferta sem soltar o servidor (DEC-56 item 9).
+  aceito e passa pelo teste (DEC-59); a cor segue editavel e suspender uma requisicao a tira da oferta
+  sem soltar o servidor.
 - Aceitacao: as figuras 2.14 (BS), 2.15 (PS), 2.16 (DS) e 2.17 (SS) do
   capitulo, em versao inteira, conferidas tick a tick; o exemplo do professor
   roda ate o fim sem inconsistencia, com as requisicoes atendidas por `sS1` e
   `Ps02`; duas aperiodicas de duracao 3 chegando juntas a um SS de capacidade
   5 em 2 CPUs gastam a capacidade em paralelo e a pendente termina na
-  reposicao; retroceder e avancar reproduz o mesmo resultado (REQ-04).
-  Verificacao:
+  reposicao; retroceder e
+  avancar reproduz o mesmo resultado (REQ-04). Verificacao:
   `src/core/servers.simulation.test.ts`, `src/core/servers.sporadic.test.ts`,
   `src/core/servers.figures.test.ts`,
   `src/core/simulator.servers.edit.test.ts`, `src/core/consistency.test.ts` e
