@@ -170,6 +170,10 @@ Fonte: gerais 3; A.2.1 a A.2.5.
 - Atualizar a cada passo no modo interativo e exibir resultado no modo completo.
 - Exportar imagem da simulacao inteira, nao captura da janela nem apenas area
   visivel, sem teto arbitrario de tempo. Formato SVG definido em DEC-08.
+- Projeto B (B.4, DEC-58): mostrar quando o servidor executa (hachura, com as
+  CPUs usadas) e quando a aperiodica ou esporadica executa (borda tracejada se
+  servida, solida se concorre direto), com marcadores de reposicao e de
+  capacidade esgotada e entradas de legenda proprias.
 - Aceitacao: exportacao inclui todos os intervalos, tarefas, CPUs e legenda,
   mesmo quando a tela precisa de rolagem ou zoom.
 
