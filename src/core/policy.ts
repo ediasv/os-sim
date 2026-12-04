@@ -184,12 +184,14 @@ export function selectedRefs(decision: PolicyDecision): JobRef[] {
  * interrupted, is suspended or appears twice, since a policy could only make
  * a wrong choice from it. `cpuCount` is the number of CPUs left to the policy
  * after forced jobs took theirs (DEC-43); `eligible` must already exclude
- * those jobs.
+ * those jobs. `serverOf` names the server that offers a request, when one
+ * does (DEC-56).
  */
 export function buildPolicyView(
     state: DeepReadonly<SimulationState>,
     eligible: readonly JobRef[],
     cpuCount = state.config.cpuCount,
+    serverOf: (ref: JobRef) => ServerPriority | undefined = () => undefined,
 ): PolicyView {
     const previouslyRunning = new Set(
         state.executions
@@ -223,11 +225,13 @@ export function buildPolicyView(
         const owner = state.cpus.find(
             (cpu) => cpu.running !== null && key(cpu.running) === id,
         );
+        const server = serverOf(ref);
         return {
             job,
             task: tcb.definition,
             previousCpu: owner?.id ?? null,
             wasRunning: previouslyRunning.has(id),
+            ...(server === undefined ? {} : { server }),
         };
     });
     return freezeCopy({

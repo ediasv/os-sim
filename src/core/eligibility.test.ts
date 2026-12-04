@@ -25,6 +25,7 @@ function job(index: number, state: Job['state'], taskId = '1'): Job {
         state,
         completedAt: state === 'completed' ? index + 1 : null,
         deadlineMissed: false,
+        servedBy: null,
     };
 }
 

@@ -13,7 +13,10 @@ import { taskIdKey } from './taskId';
  * status is cross-checked too (DEC-43): forced tasks within the CPU count and
  * owning a CPU for their oldest unfinished job, no CPU running a suspended or
  * concluded task, interrupted jobs only in concluded tasks, and no open job
- * left in a concluded task.
+ * left in a concluded task. Servers are checked too (DEC-56): a budget only on
+ * server tasks and within [0, duration] (BS has none), a request served only by
+ * an existing server, every running request served when servers exist, and no
+ * server serving more running requests than its capacity.
  */
 import {
     maxJobs,
@@ -27,6 +30,7 @@ import {
     type CpuOffSummary,
 } from './cpuOff';
 import { key } from './helpers/key';
+import { isRequestTask } from './servers';
 
 /** Describes every pair that disagrees; an empty list means the state is consistent. */
 export function findInconsistencies(
@@ -85,7 +89,40 @@ export function findInconsistencies(
                 );
             }
         }
+        if (tcb.definition.kind !== 'server') {
+            if (tcb.server !== null) {
+                issues.push(
+                    `Task ${id} is not a server but has a server budget.`,
+                );
+            }
+        } else if (tcb.server === null) {
+            issues.push(`Server ${id} has no budget state.`);
+        } else if (
+            tcb.definition.serverKind !== 'BS' &&
+            (tcb.server.capacity < 0 ||
+                tcb.server.capacity > tcb.definition.duration)
+        ) {
+            issues.push(
+                `Server ${id} has capacity ${tcb.server.capacity}, outside [0, ${tcb.definition.duration}].`,
+            );
+        }
         for (const job of tcb.jobs) {
+            if (job.servedBy !== null) {
+                const server = state.tasks.find(
+                    (other) =>
+                        other.definition.kind === 'server' &&
+                        other.definition.id === job.servedBy,
+                );
+                if (server === undefined) {
+                    issues.push(
+                        `Job ${key(job)} is served by ${job.servedBy}, which is not a server.`,
+                    );
+                } else if (!isRequestTask(tcb.definition)) {
+                    issues.push(
+                        `Job ${key(job)} is served by ${job.servedBy} but task ${id} is not aperiodic or sporadic.`,
+                    );
+                }
+            }
             if (job.state === 'interrupted' && tcb.status !== 'concluded') {
                 issues.push(
                     `Job ${key(job)} is interrupted but task ${id} is not concluded.`,
@@ -127,6 +164,10 @@ export function findInconsistencies(
     }
 
     // A job runs on at most one CPU per tick, and only while its state says so.
+    const withServers = state.tasks.some(
+        (tcb) => tcb.definition.kind === 'server',
+    );
+    const runningByServer = new Map<string, number>();
     const ownerByJob = new Map<string, number>();
     for (const cpu of state.cpus) {
         if (cpu.running === null) {
@@ -143,6 +184,22 @@ export function findInconsistencies(
         const ref = key(cpu.running);
         const job = jobs.get(ref);
         const owner = ownerByJob.get(ref);
+        if (
+            task !== undefined &&
+            withServers &&
+            isRequestTask(task.definition)
+        ) {
+            if (job?.servedBy === null) {
+                issues.push(
+                    `CPU ${cpu.id} runs request ${ref} with no server although the system has servers.`,
+                );
+            } else if (job !== undefined) {
+                runningByServer.set(
+                    job.servedBy!,
+                    (runningByServer.get(job.servedBy!) ?? 0) + 1,
+                );
+            }
+        }
         if (job === undefined) {
             issues.push(`CPU ${cpu.id} runs job ${ref}, which does not exist.`);
         } else if (job.state !== 'running') {
@@ -154,6 +211,20 @@ export function findInconsistencies(
             ownerByJob.set(ref, cpu.id);
         } else {
             issues.push(`Job ${ref} runs on CPUs ${owner} and ${cpu.id}.`);
+        }
+    }
+    for (const [serverId, running] of runningByServer) {
+        const server = state.tasks.find(
+            (tcb) => tcb.definition.id === serverId,
+        );
+        if (
+            server?.server != null &&
+            server.definition.serverKind !== 'BS' &&
+            running > server.server.capacity
+        ) {
+            issues.push(
+                `Server ${serverId} serves ${running} running requests with capacity ${server.server.capacity}.`,
+            );
         }
     }
     for (const [ref, job] of jobs) {

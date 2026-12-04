@@ -45,6 +45,7 @@ function cand(
         state: 'ready',
         completedAt: null,
         deadlineMissed: false,
+        servedBy: null,
     };
     return {
         job,

@@ -1,0 +1,355 @@
+/**
+ * Servers BS, PS and DS of Project B (B.2, DEC-55, DEC-56). A server never
+ * becomes a job: it is a budget that lends its priority to the requests it
+ * offers, so the one-job-per-CPU invariant and the interchangeable policies
+ * stay untouched. This module holds the budget rules (replenishing, spending,
+ * discarding) and the offer; the engine calls it at fixed points of a step and
+ * the policies only see the resulting `PolicyCandidate.server`.
+ *
+ * SS is not run yet (DEC-57 is reserved for it): an SS offers nothing and keeps
+ * its capacity, so requests wait for another server.
+ */
+import type {
+    DeepReadonly,
+    Job,
+    JobRef,
+    ServerState,
+    SimulationState,
+    TaskControlBlock,
+    TaskDefinition,
+    TaskId,
+} from './domain';
+import { freezeCopy } from './helpers/freezeCopy';
+import { key } from './helpers/key';
+import type { SchedulingPolicy, ServerPriority } from './policy';
+
+type ServerTcb = DeepReadonly<TaskControlBlock>;
+
+/**
+ * Initial budget of a server TCB, null for any other kind. PS and DS wait for
+ * their first period at the arrival; BS and SS have no replenishment.
+ */
+export function createServerState(
+    definition: DeepReadonly<TaskDefinition>,
+): ServerState | null {
+    if (definition.kind !== 'server') return null;
+    const replenishes =
+        definition.serverKind === 'PS' || definition.serverKind === 'DS';
+    return {
+        capacity: definition.serverKind === 'SS' ? definition.duration : 0,
+        periodStart: null,
+        periodDeadline: null,
+        nextReplenishment: replenishes ? definition.arrival : null,
+    };
+}
+
+/** Aperiodic and sporadic tasks: the jobs that servers serve (B.1). */
+export function isRequestTask(
+    definition: Pick<TaskDefinition, 'kind'>,
+): boolean {
+    return definition.kind === 'aperiodic' || definition.kind === 'sporadic';
+}
+
+/**
+ * Whether the configuration has a server. With one, requests run only through
+ * servers; without, they compete directly with the periodic tasks (DEC-55).
+ * Servers cannot be added or removed during a simulation, so this is stable.
+ */
+export function hasServers(state: DeepReadonly<SimulationState>): boolean {
+    return state.tasks.some((tcb) => tcb.definition.kind === 'server');
+}
+
+/**
+ * Whether some server can ever offer a request: BS, PS or DS that is not
+ * suspended or concluded. SS is excluded until it is implemented (DEC-57).
+ */
+export function canServeRequests(
+    state: DeepReadonly<SimulationState>,
+): boolean {
+    return state.tasks.some(
+        (tcb) =>
+            tcb.definition.kind === 'server' &&
+            tcb.definition.serverKind !== 'SS' &&
+            tcb.status !== 'suspended' &&
+            tcb.status !== 'concluded',
+    );
+}
+
+/**
+ * Starts every PS and DS period due at the clock: the capacity returns to the
+ * duration (it never accumulates) and the period's deadline is set from its
+ * start. The loop covers a late reading, though one tick moves at most one
+ * period. Servers have no job limit, so periods go on while the run lasts.
+ */
+export function replenishServers(state: SimulationState): void {
+    for (const tcb of state.tasks) {
+        const budget = tcb.server;
+        if (budget === null) continue;
+        const { definition } = tcb;
+        while (
+            budget.nextReplenishment !== null &&
+            budget.nextReplenishment <= state.clock
+        ) {
+            const start = budget.nextReplenishment;
+            budget.periodStart = start;
+            budget.periodDeadline = start + definition.deadline;
+            budget.capacity = definition.duration;
+            budget.nextReplenishment = start + definition.period;
+            state.events.push({
+                kind: 'capacity-replenished',
+                time: start,
+                taskId: definition.id,
+                capacity: definition.duration,
+            });
+        }
+    }
+}
+
+/**
+ * Debits one unit per request that executed the tick that is ending, from the
+ * server that served it (global capacity: requests of one server may run on
+ * several CPUs at once). Returns the servers that reached zero so the caller
+ * logs them after the boundary's completions (DEC-22). A negative capacity
+ * would mean the offer exceeded it, so it is a defect.
+ */
+export function chargeServers(state: SimulationState): TaskId[] {
+    const spent = new Map<TaskId, number>();
+    for (const cpu of state.cpus) {
+        if (cpu.running === null) continue;
+        const job = state.tasks.find(
+            (tcb) => tcb.definition.id === cpu.running!.taskId,
+        )?.jobs[cpu.running.index];
+        if (job?.servedBy === null || job === undefined) continue;
+        spent.set(job.servedBy, (spent.get(job.servedBy) ?? 0) + 1);
+    }
+    const exhausted: TaskId[] = [];
+    for (const tcb of state.tasks) {
+        const used = spent.get(tcb.definition.id);
+        if (used === undefined || tcb.server === null) continue;
+        if (tcb.definition.serverKind === 'BS') continue;
+        if (used > tcb.server.capacity) {
+            throw new Error(
+                `Server ${tcb.definition.id} served ${used} requests with ${tcb.server.capacity} units of capacity.`,
+            );
+        }
+        tcb.server.capacity -= used;
+        if (tcb.server.capacity === 0) exhausted.push(tcb.definition.id);
+    }
+    return exhausted;
+}
+
+/** Records the servers that ran out of capacity (see `chargeServers`). */
+export function recordExhausted(
+    state: SimulationState,
+    taskIds: readonly TaskId[],
+): void {
+    for (const taskId of taskIds) {
+        state.events.push({
+            kind: 'capacity-exhausted',
+            time: state.clock,
+            taskId,
+            reason: 'spent',
+        });
+    }
+}
+
+/**
+ * Order of the shared queue (B.2.2): requests with a finite absolute deadline
+ * first, by deadline (EDF), then the ones without; then by arrival (FIFO);
+ * then the shorter job, as A.4.3. What is left keeps the task order of the
+ * input, since the sort is stable.
+ */
+function queueOrder(a: DeepReadonly<Job>, b: DeepReadonly<Job>): number {
+    const ascending = (x: number, y: number) => (x < y ? -1 : x > y ? 1 : 0);
+    return (
+        ascending(a.absoluteDeadline, b.absoluteDeadline) ||
+        ascending(a.activation, b.activation) ||
+        ascending(a.duration, b.duration)
+    );
+}
+
+export interface RequestOffer {
+    readonly ref: JobRef;
+    readonly server: ServerPriority;
+}
+
+export interface OfferResult {
+    /** Requests that become candidates, with the priority of the server offering each. */
+    readonly offers: readonly RequestOffer[];
+    /** Polling servers that had capacity and nothing to serve (DEC-56). */
+    readonly discards: readonly TaskId[];
+}
+
+function budgetOf(tcb: ServerTcb): number {
+    return tcb.definition.serverKind === 'BS'
+        ? Number.POSITIVE_INFINITY
+        : tcb.server!.capacity;
+}
+
+/**
+ * Priority a server lends: its period and the absolute deadline of its
+ * current period; a background server lends the lowest of both, so its
+ * requests rank below every periodic task under RM and EDF.
+ */
+function priorityOf(tcb: ServerTcb): ServerPriority {
+    if (tcb.definition.serverKind === 'BS') {
+        return {
+            taskId: tcb.definition.id,
+            period: Number.POSITIVE_INFINITY,
+            absoluteDeadline: Number.POSITIVE_INFINITY,
+        };
+    }
+    return {
+        taskId: tcb.definition.id,
+        period: tcb.definition.period,
+        absoluteDeadline: tcb.server!.periodDeadline!,
+    };
+}
+
+/** Servers that can offer now: BS always, PS and DS with a running period and capacity. SS is not run yet. */
+function activeServers(state: DeepReadonly<SimulationState>): ServerTcb[] {
+    return state.tasks.filter((tcb) => {
+        const { definition, server } = tcb;
+        if (definition.kind !== 'server' || server === null) return false;
+        if (tcb.status === 'suspended' || tcb.status === 'concluded')
+            return false;
+        if (definition.serverKind === 'BS') return true;
+        if (definition.serverKind === 'SS') return false;
+        return server.periodStart !== null && server.capacity > 0;
+    });
+}
+
+/**
+ * Orders PS and DS servers by priority, asking the same policy that ranks the
+ * jobs: each server becomes a one-candidate-per-server view with the CPU count
+ * equal to the number of servers, so the decision lists all of them in
+ * priority order. The engine never reads the algorithm itself (DEC-01,
+ * A.4.2). Equal servers keep the task order.
+ */
+function rankServers(
+    state: DeepReadonly<SimulationState>,
+    servers: readonly ServerTcb[],
+    policy: SchedulingPolicy,
+): ServerTcb[] {
+    if (servers.length < 2) return [...servers];
+    const view = freezeCopy({
+        clock: state.clock,
+        cpuCount: servers.length,
+        candidates: servers.map((tcb) => ({
+            job: {
+                taskId: tcb.definition.id,
+                index: 0,
+                activation: tcb.server!.periodStart!,
+                absoluteDeadline: tcb.server!.periodDeadline!,
+                duration: tcb.definition.duration,
+                executed: 0,
+                state: 'ready' as const,
+                completedAt: null,
+                deadlineMissed: false,
+                servedBy: null,
+            },
+            task: tcb.definition,
+            previousCpu: null,
+            wasRunning: false,
+            server: priorityOf(tcb),
+        })),
+    });
+    const order = policy.select(view).selected.map((ref) => ref.taskId);
+    const ranked = order.map((id) =>
+        servers.find((tcb) => tcb.definition.id === id),
+    );
+    if (
+        ranked.length !== servers.length ||
+        ranked.some((tcb) => tcb === undefined) ||
+        new Set(order).size !== servers.length
+    ) {
+        throw new Error(
+            'The scheduling policy did not rank every server exactly once.',
+        );
+    }
+    return ranked as ServerTcb[];
+}
+
+/**
+ * Decides which requests each server offers to the policy at this dispatch
+ * (DEC-56). Every server with capacity offers at most its remaining capacity:
+ * first the requests already bound to it, then free ones from the shared
+ * queue, servers taking free requests in priority order and BS last. A request
+ * taken by one server is out of the queue for the others. A polling server
+ * that has capacity and ends up offering nothing discards it. Pure: the
+ * engine applies the result.
+ */
+export function offerRequests(
+    state: DeepReadonly<SimulationState>,
+    requests: readonly JobRef[],
+    policy: SchedulingPolicy,
+): OfferResult {
+    const servers = activeServers(state);
+    const polling = servers.filter((tcb) => tcb.definition.serverKind === 'PS');
+    if (requests.length === 0) {
+        return {
+            offers: [],
+            discards: polling.map((tcb) => tcb.definition.id),
+        };
+    }
+    const queue = requests
+        .map((ref) => ({
+            ref,
+            job: state.tasks.find((tcb) => tcb.definition.id === ref.taskId)!
+                .jobs[ref.index],
+        }))
+        .sort((a, b) => queueOrder(a.job, b.job));
+    const ranked = [
+        ...rankServers(
+            state,
+            servers.filter((tcb) => tcb.definition.serverKind !== 'BS'),
+            policy,
+        ),
+        ...servers.filter((tcb) => tcb.definition.serverKind === 'BS'),
+    ];
+    const taken = new Set<string>();
+    const offers: RequestOffer[] = [];
+    const idle: TaskId[] = [];
+    for (const tcb of ranked) {
+        const priority = priorityOf(tcb);
+        let room = budgetOf(tcb);
+        const offered = [
+            ...queue.filter(({ job }) => job.servedBy === tcb.definition.id),
+            ...queue.filter(({ job }) => job.servedBy === null),
+        ].filter(({ ref }) => !taken.has(key(ref)));
+        let count = 0;
+        for (const { ref } of offered) {
+            if (room <= 0) break;
+            taken.add(key(ref));
+            offers.push({ ref, server: priority });
+            room--;
+            count++;
+        }
+        if (count === 0 && tcb.definition.serverKind === 'PS') {
+            idle.push(tcb.definition.id);
+        }
+    }
+    return { offers, discards: idle };
+}
+
+/** Gives up the remaining capacity of the idle polling servers until their next period. */
+export function discardCapacity(
+    state: SimulationState,
+    taskIds: readonly TaskId[],
+): void {
+    for (const taskId of taskIds) {
+        const budget = state.tasks.find(
+            (tcb) => tcb.definition.id === taskId,
+        )?.server;
+        if (budget === null || budget === undefined || budget.capacity === 0) {
+            continue;
+        }
+        budget.capacity = 0;
+        state.events.push({
+            kind: 'capacity-exhausted',
+            time: state.clock,
+            taskId,
+            reason: 'discarded',
+        });
+    }
+}

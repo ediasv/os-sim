@@ -6,6 +6,7 @@
 import { maxJobs } from './domain';
 import type { DeepReadonly, JobRef, SimulationState, TaskId } from './domain';
 import { findEligibleJobs } from './eligibility';
+import { canServeRequests, hasServers, isRequestTask } from './servers';
 
 /**
  * - `finished`: every task is finished (also true with no tasks).
@@ -67,7 +68,19 @@ export function classifyProgress(
             jobs: unfinishedJobs(pending),
         };
     }
-    if (findEligibleJobs(state).length > 0) return { kind: 'running' };
+    // With servers, an eligible request counts only if some server can serve
+    // it: one waiting for the next period is then future activity, not a
+    // block, because the capacity comes back by itself (DEC-49, DEC-56). With
+    // no server able to run (an SS, until DEC-57) it would wait forever.
+    const servers = hasServers(state);
+    const served = canServeRequests(state);
+    const runnable = findEligibleJobs(state).filter((ref) => {
+        const definition = state.tasks.find(
+            (tcb) => tcb.definition.id === ref.taskId,
+        )!.definition;
+        return !servers || !isRequestTask(definition) || served;
+    });
+    if (runnable.length > 0) return { kind: 'running' };
     if (pending.some(hasFutureActivation)) return { kind: 'running' };
     return { kind: 'blocked', jobs: unfinishedJobs(pending) };
 }

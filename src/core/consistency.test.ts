@@ -31,6 +31,7 @@ function job(overrides: Partial<Job> = {}): Job {
         state: 'ready',
         completedAt: null,
         deadlineMissed: false,
+        servedBy: null,
         ...overrides,
     };
 }
@@ -506,5 +507,105 @@ describe('findInconsistencies: used task IDs (DEC-48)', () => {
         const state = stateWith();
         state.usedTaskIds.push('1', 'a', 'A');
         expect(usedIssues(state)).toHaveLength(1);
+    });
+});
+
+describe('findInconsistencies: servers (DEC-56)', () => {
+    const task = (id: string, period: number, duration = 2) =>
+        withDerivedShape({
+            id,
+            color: '000000',
+            arrival: 0,
+            duration,
+            period,
+            deadline: Math.max(period, 1),
+            rawEvents: '',
+        });
+
+    /** A periodic task, a DS with duration 3 and an aperiodic request with one job. */
+    function serverState(requestJob: Partial<Job> = {}): SimulationState {
+        const state = createInitialState({
+            ...DEFAULT_CONFIG,
+            cpuCount: 2,
+            tasks: [
+                { ...task('p', 5), color: '000001' },
+                { ...task('DS1', 10, 3), color: '000002' },
+                { ...task('a', 0, 2), color: '000003' },
+            ],
+        });
+        state.tasks[1].server = {
+            capacity: 3,
+            periodStart: 0,
+            periodDeadline: 10,
+            nextReplenishment: 10,
+        };
+        state.tasks[2].jobs.push(
+            job({ taskId: 'a', absoluteDeadline: Infinity, ...requestJob }),
+        );
+        state.tasks[2].nextActivation = null;
+        return state;
+    }
+
+    it('accepts a consistent server state', () => {
+        expect(findInconsistencies(serverState())).toEqual([]);
+    });
+
+    it.each([-1, 4])('reports a capacity of %s outside [0, duration]', (n) => {
+        const state = serverState();
+        state.tasks[1].server!.capacity = n;
+        expect(findInconsistencies(state)).toHaveLength(1);
+    });
+
+    it('does not bound the capacity of a BS, which has none', () => {
+        const state = createInitialState({
+            ...DEFAULT_CONFIG,
+            tasks: [{ ...task('BS1', 4, 3), color: '000002' }],
+        });
+        state.tasks[0].server!.capacity = 99;
+        expect(findInconsistencies(state)).toEqual([]);
+    });
+
+    it('reports a request served by a task that is not a server', () => {
+        expect(
+            findInconsistencies(serverState({ servedBy: 'p' })),
+        ).toHaveLength(1);
+        expect(
+            findInconsistencies(serverState({ servedBy: 'ghost' })),
+        ).toHaveLength(1);
+    });
+
+    it('reports a periodic job served by a server', () => {
+        const state = serverState();
+        state.tasks[0].jobs.push(job({ servedBy: 'DS1' }));
+        state.tasks[0].nextActivation = 5;
+        expect(findInconsistencies(state)).toHaveLength(1);
+    });
+
+    it('reports a running request with no server when the system has servers', () => {
+        const state = serverState({ state: 'running' });
+        state.cpus[0].running = { taskId: 'a', index: 0 };
+        expect(findInconsistencies(state)).toHaveLength(1);
+        state.tasks[2].jobs[0].servedBy = 'DS1';
+        expect(findInconsistencies(state)).toEqual([]);
+    });
+
+    it('reports a server serving more running requests than its capacity', () => {
+        const state = serverState({ state: 'running', servedBy: 'DS1' });
+        state.tasks[1].server!.capacity = 0;
+        state.cpus[0].running = { taskId: 'a', index: 0 };
+        expect(findInconsistencies(state)).toHaveLength(1);
+    });
+
+    it('does not require a server when the system has none', () => {
+        const state = createInitialState({
+            ...DEFAULT_CONFIG,
+            tasks: [{ ...task('a', 0, 2), color: '000003' }],
+        });
+        state.tasks[0].jobs.push(
+            job({ taskId: 'a', state: 'running', absoluteDeadline: Infinity }),
+        );
+        state.tasks[0].nextActivation = null;
+        state.cpus[0].running = { taskId: 'a', index: 0 };
+        expect(findInconsistencies(state)).toEqual([]);
     });
 });
