@@ -538,6 +538,9 @@ describe('findInconsistencies: servers (DEC-56)', () => {
             periodStart: 0,
             periodDeadline: 10,
             nextReplenishment: 10,
+            replenishments: [],
+            activeSince: null,
+            activeConsumed: 0,
         };
         state.tasks[2].jobs.push(
             job({ taskId: 'a', absoluteDeadline: Infinity, ...requestJob }),

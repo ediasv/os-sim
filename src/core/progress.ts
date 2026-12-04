@@ -70,8 +70,9 @@ export function classifyProgress(
     }
     // With servers, an eligible request counts only if some server can serve
     // it: one waiting for the next period is then future activity, not a
-    // block, because the capacity comes back by itself (DEC-49, DEC-56). With
-    // no server able to run (an SS, until DEC-57) it would wait forever.
+    // block, because the capacity comes back by itself, also the one an SS
+    // waits for (DEC-49, DEC-56, DEC-57). With no server able to run it would
+    // wait forever.
     const servers = hasServers(state);
     const served = canServeRequests(state);
     const runnable = findEligibleJobs(state).filter((ref) => {

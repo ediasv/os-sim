@@ -32,6 +32,7 @@ import {
     offerRequests,
     recordExhausted,
     replenishServers,
+    updateActiveIntervals,
 } from './servers';
 import { createInitialState, restoreState, takeSnapshot } from './snapshot';
 import { SnapshotHistory } from './history';
@@ -349,6 +350,9 @@ export class Simulator {
         this.completeJobsAndRecordDeadlineMisses();
         recordExhausted(this.state, exhausted);
         activateDueJobs(this.state);
+        // An SS interval ends on exhaustion before the replenishments of this
+        // tick arrive (DEC-57); dispatch opens the next one.
+        updateActiveIntervals(this.state);
         replenishServers(this.state);
         this.applyEditStage(edits);
         this.expireSlices();
@@ -647,6 +651,7 @@ export class Simulator {
             );
         }
         const withServers = hasServers(this.state);
+        updateActiveIntervals(this.state);
         const isRequest = (ref: JobRef) =>
             withServers && isRequestTask(this.findTask(ref.taskId)!.definition);
         const offer = withServers
