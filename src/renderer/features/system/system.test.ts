@@ -360,12 +360,12 @@ it('shows the duration each job runs, not the edited task duration (DEC-44)', ()
     });
     sim.tick();
     sim.edit([
-        { kind: 'taskDuration', taskId: '1', duration: 7 },
-        { kind: 'taskDuration', taskId: '2', duration: 7 },
+        { kind: 'taskDuration', taskId: '1', duration: 5 },
+        { kind: 'taskDuration', taskId: '2', duration: 5 },
     ]);
     const snapshot = sim.getCurrentSnapshot();
     expect(snapshot.tasks.map((tcb) => tcb.definition.duration)).toEqual([
-        7, 7,
+        5, 5,
     ]);
 
     const result = projectSystem(snapshot);
