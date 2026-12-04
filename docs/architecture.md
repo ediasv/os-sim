@@ -2541,6 +2541,14 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
        e em [0, `duracao`] (BS nao tem); requisicao servida so por servidor
        existente; com servidores, toda requisicao em execucao tem servidor; nenhum
        servidor atende mais requisicoes em execucao que a capacidade.
+    9. Edicao durante a simulacao: o editor recusa, com motivo em portugues
+       ("nao suportado durante a simulacao; altere o arquivo e recarregue"),
+       mudar ingresso, duracao, periodo, prazo ou estado (suspender, forcar ou
+       concluir) de servidor, exclui-lo ou incluir tarefa com ID de servidor,
+       porque o orcamento e as requisicoes presas dependem dos valores com que
+       a execucao comecou (A.3.4 aceita recusa justificada). Forcar uma
+       requisicao e recusado quando ha servidor, pois furaria B.1.1; suspende-la
+       a tira da oferta sem soltar o servidor. A cor segue editavel.
 - Alternativas descartadas: 1 tick = meio tick para reproduzir as figuras
   fracionadas (converte unidades no app todo; as figuras 2.15 e 2.16 sao
   conferidas dobradas); capacidade por CPU (o professor pediu global); PS
@@ -2548,4 +2556,5 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
 - Consequencias: `Job.servedBy` e `ExecutionSlice.server` alimentam o Gantt na
   fatia seguinte; a interface ignora os eventos novos ate la. Verificacao:
   `src/core/servers.simulation.test.ts`, `src/core/servers.figures.test.ts`,
-  `src/core/policies.test.ts` e `src/core/consistency.test.ts`.
+  `src/core/policies.test.ts`, `src/core/consistency.test.ts` e
+  `src/core/simulator.servers.edit.test.ts`.
