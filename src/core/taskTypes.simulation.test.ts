@@ -159,15 +159,16 @@ describe('servers hold no job and no run open (DEC-53)', () => {
         ]);
     });
 
-    it('leave requests waiting behind an SS, which does not run yet (DEC-57), and report the block', () => {
+    it('serve requests through an SS, which outranks the periodic task by its period (DEC-57)', () => {
         const { snapshot, result } = simulate('RM', [
-            ['t1', 0, 2, 10, 10],
+            ['t1', 0, 2, 20, 20],
             ['SS1', 0, 1, 10, 10],
             ['a', 0, 1, 0, 5],
         ]);
-        expect(result.kind).toBe('blocked');
-        expect(slices(snapshot).every(([id]) => id === 't1')).toBe(true);
+        expect(result.kind).toBe('completed');
+        expect(slices(snapshot).slice(0, 2)).toEqual([
+            ['a', 0, 0, 1],
+            ['t1', 0, 1, 3],
+        ]);
     });
-
-    it.todo('serve requests through an SS (DEC-57, next slice)');
 });

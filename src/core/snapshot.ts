@@ -6,6 +6,7 @@
  * (`restoreState`, REQ-04).
  */
 import type {
+    ServerState,
     Job,
     SimulationSnapshot,
     SimulationState,
@@ -96,7 +97,8 @@ export function restoreState(snapshot: SimulationSnapshot): SimulationState {
             status: tcb.status,
             jobs: thaw(tcb.jobs) as Job[],
             nextActivation: tcb.nextActivation,
-            server: tcb.server === null ? null : { ...tcb.server },
+            server:
+                tcb.server === null ? null : (thaw(tcb.server) as ServerState),
         })),
     };
 }

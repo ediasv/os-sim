@@ -32,6 +32,7 @@ import {
     offerRequests,
     recordExhausted,
     replenishServers,
+    updateActiveIntervals,
 } from './servers';
 import { createInitialState, restoreState, takeSnapshot } from './snapshot';
 import { SnapshotHistory } from './history';
@@ -349,6 +350,9 @@ export class Simulator {
         this.completeJobsAndRecordDeadlineMisses();
         recordExhausted(this.state, exhausted);
         activateDueJobs(this.state);
+        // An SS interval ends on exhaustion before the replenishments of this
+        // tick arrive (DEC-57); dispatch opens the next one.
+        updateActiveIntervals(this.state);
         replenishServers(this.state);
         this.applyEditStage(edits);
         this.expireSlices();
@@ -655,6 +659,8 @@ export class Simulator {
                 `No scheduling policy is registered for algorithm ${this.state.config.algorithm}.`,
             );
         }
+        // An SS interval opens or closes before the requests are offered (DEC-57).
+        updateActiveIntervals(this.state);
         const offer = withServers
             ? offerRequests(this.state, remaining.filter(isRequest), policy)
             : { offers: [], discards: [] };
