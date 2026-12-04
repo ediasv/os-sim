@@ -30,7 +30,8 @@ const serverRows = computed(() => {
     const server = props.task?.server ?? null;
     if (server === null) return [];
     const none = '—';
-    return [
+    const sporadic = server.sporadic;
+    const rows = [
         {
             label: 'Capacidade',
             value:
@@ -53,6 +54,30 @@ const serverRows = computed(() => {
                 server.nextReplenishment === null
                     ? none
                     : `tick ${server.nextReplenishment}`,
+        },
+    ];
+    if (sporadic === null) return rows;
+    // Sporadic Server: capacity comes back by what each active interval spent.
+    return [
+        ...rows,
+        {
+            label: 'Intervalo ativo',
+            value:
+                sporadic.activeSince === null
+                    ? 'inativo'
+                    : `desde o tick ${sporadic.activeSince}, consumiu ${sporadic.activeConsumed} ${sporadic.activeConsumed === 1 ? 'tick' : 'ticks'}`,
+        },
+        {
+            label: 'Reposições pendentes',
+            value:
+                sporadic.replenishments.length === 0
+                    ? 'nenhuma'
+                    : sporadic.replenishments
+                          .map(
+                              ({ time, amount }) =>
+                                  `${amount} ${amount === 1 ? 'tick' : 'ticks'} no tick ${time}`,
+                          )
+                          .join('; '),
         },
     ];
 });

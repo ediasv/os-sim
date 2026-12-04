@@ -29,6 +29,6 @@ it('lists the shared queue in the order the core serves it', () => {
     expect(queue).toEqual([...queue].sort(queueOrder));
     // Prazo menor primeiro, depois chegada, depois o job mais curto.
     expect(queue.map((job) => job.absoluteDeadline)).toEqual(
-        [...queue.map((job) => job.absoluteDeadline)].sort((a, b) => a - b),
+        queue.map((job) => job.absoluteDeadline).sort((a, b) => a - b),
     );
 });

@@ -58,6 +58,22 @@ export interface InspectionServer {
     readonly periodStart: number | null;
     /** Start of the next period, which restores the capacity; null for BS and SS. */
     readonly nextReplenishment: number | null;
+    /** Sporadic Server only (DEC-57): active interval and pending replenishments; null for the other types. */
+    readonly sporadic: InspectionSporadicState | null;
+}
+
+/**
+ * Sporadic Server bookkeeping as the state keeps it: since when the server is
+ * active and what it spent there, and the capacity still to come back. The
+ * capacity returns at those instants, not at the period start.
+ */
+export interface InspectionSporadicState {
+    /** Tick the active interval began; null while the server is idle. */
+    readonly activeSince: number | null;
+    /** Ticks spent in the active interval so far. */
+    readonly activeConsumed: number;
+    /** Capacity to return, in time order. */
+    readonly replenishments: readonly { time: number; amount: number }[];
 }
 
 export interface CurrentInspectionJob {
@@ -282,6 +298,16 @@ function projectServer(
         maxCapacity: background ? null : tcb.definition.duration,
         periodStart: background ? null : tcb.server.periodStart,
         nextReplenishment: tcb.server.nextReplenishment,
+        sporadic:
+            tcb.definition.serverKind === 'SS'
+                ? {
+                      activeSince: tcb.server.activeSince,
+                      activeConsumed: tcb.server.activeConsumed,
+                      replenishments: tcb.server.replenishments.map(
+                          ({ time, amount }) => ({ time, amount }),
+                      ),
+                  }
+                : null,
     };
 }
 
