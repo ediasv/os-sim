@@ -131,9 +131,9 @@ describe('Simulator CPU edits (DEC-37)', () => {
             config({
                 cpuCount: 2,
                 tasks: [
-                    task('1', { period: 10, deadline: 40 }),
-                    task('2', { period: 20, deadline: 20 }),
-                    task('3', { arrival: 1, period: 20, deadline: 19 }),
+                    task('1', { period: 100, deadline: 40 }),
+                    task('2', { period: 200, deadline: 20 }),
+                    task('3', { arrival: 1, period: 200, deadline: 19 }),
                 ],
             }),
             { policies: DEFAULT_POLICIES },
@@ -233,9 +233,9 @@ describe('Simulator CPU edits (DEC-37)', () => {
         const sim = new Simulator(
             config({
                 tasks: [
-                    task('1', { period: 10 }),
-                    task('2', { period: 20 }),
-                    task('3', { period: 30 }),
+                    task('1', { period: 100 }),
+                    task('2', { period: 200 }),
+                    task('3', { period: 300 }),
                 ],
             }),
             rmPolicy,

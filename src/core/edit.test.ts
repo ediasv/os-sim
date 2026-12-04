@@ -773,13 +773,13 @@ describe('task duration and deadline edit', () => {
         const base = readTarget(context.state);
         const result = foldEdit(
             base,
-            [duration('1', 7), deadline('1', 9)],
+            [duration('1', 4), deadline('1', 9)],
             context,
         );
         expect(result).toMatchObject({ ok: true });
         if (!result.ok) return;
         const edited = result.target.definitions[1];
-        expect(edited).toMatchObject({ duration: 7, deadline: 9 });
+        expect(edited).toMatchObject({ duration: 4, deadline: 9 });
         expect(Object.isFrozen(edited)).toBe(true);
         expect(base.definitions[1]).toMatchObject({ duration: 2, deadline: 5 });
     });
@@ -1282,14 +1282,14 @@ describe('task period edit', () => {
             );
         },
     );
-    it('refuses a negative period: changing the task type is not supported yet', () => {
+    it('refuses a negative period: changing the task type is not supported', () => {
         const context = fixture();
         expect(
             reasonOf(
                 foldEdit(readTarget(context.state), [period('1', -3)], context),
             ),
         ).toBe(
-            'O campo periodo deve ser um número inteiro maior ou igual a 1; valor recebido: -3.',
+            'O campo periodo deve ser um número inteiro maior ou igual a 1; valor recebido: -3. Período 0 ou negativo mudaria a tarefa para aperiódica ou esporádica, e mudar o tipo da tarefa é não suportado durante a simulação; altere o arquivo e recarregue.',
         );
     });
     it('refuses a period whose remaining last deadline leaves the exact integers', () => {
