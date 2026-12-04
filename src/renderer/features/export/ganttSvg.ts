@@ -386,8 +386,7 @@ export function buildGanttSvg(
                     ? ''
                     : `<rect data-served-by="${escapeXml(slice.server)}" x="${tx(slice.start) + 2.5}" y="${top + BAR_TOP + 1.5}" width="${w - 3}" height="${BAR_HEIGHT - 3}" rx="3" fill="none" stroke="${textOn(lane.color)}" stroke-width="2.5" stroke-dasharray="5 3"/>`;
             out.push(
-                `<g data-state="running"><rect x="${tx(slice.start) + 1}" y="${top + BAR_TOP}" width="${w}" height="${BAR_HEIGHT}" rx="4" fill="${color}"><title>${escapeXml(sliceTitle(slice))}</title></rect>`,
-                served,
+                `<g data-state="running"><rect x="${tx(slice.start) + 1}" y="${top + BAR_TOP}" width="${w}" height="${BAR_HEIGHT}" rx="4" fill="${color}"><title>${escapeXml(sliceTitle(slice))}</title></rect>${served}`,
                 label === undefined
                     ? ''
                     : clippedText(
