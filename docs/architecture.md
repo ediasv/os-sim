@@ -30,9 +30,10 @@ afirma que os modulos planejados ja existem.
 - [Escalonabilidade](../src/core/schedulability.ts): utilizacao, teto e
   admissao de uma tarefa, funcoes puras compartilhadas pela carga e, depois,
   pela edicao (DEC-54).
-- [Servidores](../src/core/servers.ts): orcamento dos servidores BS, PS e DS
-  (reposicao, debito, descarte), fila compartilhada e oferta de requisicoes a
-  politica com a prioridade do servidor (DEC-55, DEC-56).
+- [Servidores](../src/core/servers.ts): orcamento dos servidores BS, PS, DS e
+  SS (reposicao, debito, descarte, intervalo ativo do SS), fila compartilhada
+  e oferta de requisicoes a politica com a prioridade do servidor (DEC-55,
+  DEC-56, DEC-57).
 
 - [Snapshot](../src/core/snapshot.ts): estado inicial e copia profunda congelada.
 - [Consistencia](../src/core/consistency.ts): `findInconsistencies` confere os
@@ -2369,7 +2370,7 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
        campos e a carga avisa, um aviso por campo, que duracao e periodo sao
        ignorados. `maxJobs` de servidor e 0, sem `nextActivation`, e ele ja
        conta como terminado: nao impede o termino (DEC-49). O motor executa
-       BS, PS e DS desde DEC-56.
+       BS, PS e DS desde DEC-56 e SS desde DEC-57.
     3. Periodo: 0 ou vazio fica 0 (aperiodica, um job no ingresso, DEC-09);
        negativo e esporadica, com `|periodo|` como intervalo minimo. So um
        inteiro negativo exato e esporadica; outro valor invalido cai em
@@ -2479,8 +2480,8 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
        nao ha servidor.
     5. Progresso (DEC-49): com servidores, uma requisicao elegivel so conta como
        trabalho possivel se algum servidor pode atende-la (`canServeRequests`: BS,
-       PS ou DS nao suspenso nem concluido; o SS ainda nao oferece
-       requisicoes, DEC-57 reservada). Requisicao esperando o proximo periodo e atividade futura, nao
+       PS ou DS nao suspenso nem concluido; o SS esperando reposicao conta,
+       DEC-57). Requisicao esperando o proximo periodo e atividade futura, nao
        bloqueio.
 - Alternativas descartadas: servidor como job que empresta a CPU a uma
   aperiodica (so uma CPU por servidor; o professor exigiu capacidade global em
@@ -2497,7 +2498,7 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
   usuario). Requisito: REQ-13. Fonte: enunciado v0.7 (B.2), professor
   (capacidade global por servidor; 1 tick = 1 unidade; oferta limitada pela
   capacidade) e capitulo 2.8.1, figuras 2.14 a 2.16 (apoio). Estende DEC-55,
-  DEC-53 item 2 e DEC-22; o SS (DEC-57, reservada) fica para a camada seguinte.
+  DEC-53 item 2 e DEC-22; o SS esta em DEC-57.
 - Decisao:
     1. O servidor e um orcamento no proprio TCB (`ServerState`: `capacity`,
        `periodStart`, `periodDeadline`, `nextReplenishment`), copiado e
@@ -2558,3 +2559,60 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
   `src/core/servers.simulation.test.ts`, `src/core/servers.figures.test.ts`,
   `src/core/policies.test.ts`, `src/core/consistency.test.ts` e
   `src/core/simulator.servers.edit.test.ts`.
+
+### DEC-57: Servidor esporadico (SS)
+
+- Estado: proposta em 2026-12-03 (fatia 3 do Projeto B; aguarda aprovacao do
+  usuario). Requisito: REQ-13. Fonte: professor (capacidade global; regra do
+  intervalo ativo para varias CPUs, proposta pelo Vinicius e aceita) e capitulo
+  2.8.1, figura 2.17 (apoio). Estende DEC-56; usa a ordem de DEC-22.
+- Decisao:
+    1. O SS comeca no ingresso com capacidade `duracao`. Tem periodos como o
+       DS (`periodStart`, `periodDeadline`, `nextReplenishment` avancam a cada
+       `periodo`), so para a prioridade: RM pelo periodo, EDF pelo prazo
+       absoluto do periodo corrente. A capacidade **nao** volta no inicio do
+       periodo. Antes do ingresso nao oferece nada.
+    2. Estado no TCB (`ServerState`): `replenishments` (lista de
+       `{ time, amount }` ordenada por `time`), `activeSince` (tick em que o
+       intervalo ativo abriu, ou nulo) e `activeConsumed` (unidades gastas
+       nele). Copiado e restaurado com o resto do TCB pelos snapshots.
+    3. Requisicao pendente do SS: job elegivel de aperiodica ou esporadica que
+       ja esta preso a ele ou ainda esta livre. Livre conta mesmo que outro
+       servidor a venca: um intervalo que nao gasta nada nao agenda nada.
+       Servidor suspenso ou concluido nao tem pendencia.
+    4. `updateActiveIntervals` (idempotente) abre o intervalo quando ha
+       pendencia e capacidade > 0 (`activeSince` = relogio, `activeConsumed` = 0) e o fecha quando uma das duas acaba; ao fechar, se `activeConsumed`
+        > 0, agenda `{ time: activeSince + periodo, amount: activeConsumed }`.
+        > O intervalo nao e partido pela preempcao nem por a requisicao esperar
+        > CPU: vale desde a pendencia, como na figura 2.17 (A preempta C e o
+        > intervalo continua). Requisicao que chega no mesmo tick em que a anterior
+        > termina continua o mesmo intervalo.
+    5. Ordem no passo (DEC-22): executar o tick; `chargeServers` debita a
+       capacidade e soma em `activeConsumed`; relogio avanca; conclusoes e
+       perdas de prazo; `capacity-exhausted` (`spent`); ativacoes;
+       `updateActiveIntervals` (fecha por esgotamento ou por fila vazia antes
+       de qualquer reposicao); `replenishServers` (periodos e, no SS, as
+       reposicoes com `time <= relogio`, cada uma um `capacity-replenished`
+       com a capacidade resultante); edicao; quantum; despacho, que chama
+       `updateActiveIntervals` de novo (abre o intervalo, ja com a capacidade
+       reposta, e absorve requisicoes incluidas ou removidas pela edicao) e
+       oferece requisicoes como DEC-56.
+    6. Reposicao: soma `amount` a capacidade, limitada a `duracao`; o evento
+       leva o relogio do passo, nao `time`, porque um intervalo mais longo que
+       o periodo so fecha depois do instante agendado e a quantidade so e
+       conhecida ao fechar (a reposicao entra no passo em que o intervalo
+       fecha). Como o intervalo fecha ao zerar a capacidade, nao ha impasse.
+    7. Invariante em `findInconsistencies`: capacidade + reposicoes pendentes
+        - `activeConsumed` nunca acima de `duracao` (na pratica, igual), e
+          `activeConsumed` zero sem intervalo aberto.
+    8. Progresso (DEC-49): o caso especial do SS inerte sai; requisicao
+       esperando reposicao e atividade futura, nao bloqueio.
+- Alternativas descartadas: abrir o intervalo so quando a requisicao comeca a
+  executar (a figura 2.17 conta desde a chegada); partir o intervalo a cada
+  periodo (mais regras sem exemplo que as peca); reposicao no instante agendado
+  mesmo com intervalo aberto (a quantidade ainda nao existe).
+- Consequencias: o exemplo do professor passa a usar `sS1` (a escala mudou, ver
+  `src/main/projectBExample.test.ts`); o evento `capacity-replenished` do SS
+  carrega a capacidade apos a reposicao, nao a duracao; campos novos em
+  `ServerState` exigem atualizar quem monta o estado a mao (testes). A figura
+  2.17 e conferida em versao dobrada (CSS 5, chegadas 9 e 16, duracoes 2).
