@@ -90,7 +90,7 @@ describe('demoConfigs: the directory', () => {
             '08-simulacao-longa.txt',
             '09-erros-diagnosticos.txt',
             '10-erros-sintaxe.txt',
-            '11-edf-prazos-professor.txt',
+            '12-edf-prazos-professor.txt',
         ]);
     });
 
@@ -102,7 +102,7 @@ describe('demoConfigs: the directory', () => {
         '05-preempcao-quantum-sorteio.txt',
         '07-sobrecarga-prazo-perdido.txt',
         '08-simulacao-longa.txt',
-        '11-edf-prazos-professor.txt',
+        '12-edf-prazos-professor.txt',
     ])('loads %s without warnings', (name) => {
         expect(load(name).warnings).toEqual([]);
     });

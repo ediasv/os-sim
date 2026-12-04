@@ -16,7 +16,7 @@ import type { JobRef, SimulationEvent } from '../core/domain';
 import { loadConfig } from '../core/loadConfig';
 
 const FILE = fileURLToPath(
-    new URL('../../demoConfigs/11-edf-prazos-professor.txt', import.meta.url),
+    new URL('../../demoConfigs/12-edf-prazos-professor.txt', import.meta.url),
 );
 
 const ref = (taskId: string, index: number): JobRef => ({ taskId, index });
