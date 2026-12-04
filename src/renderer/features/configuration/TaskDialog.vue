@@ -33,6 +33,10 @@ const arrival = ref(String(props.initial.arrival));
 const duration = ref(String(props.initial.duration));
 const period = ref(String(props.initial.period));
 const deadline = ref(String(props.initial.deadline));
+const events = ref(props.initial.rawEvents ?? '');
+
+/** The list of instants only exists for a sporadic task (negative period). */
+const sporadic = computed(() => toNumber(period.value) < 0);
 
 const FIELDS: readonly ConfigField[] = [
     'color',
@@ -40,6 +44,7 @@ const FIELDS: readonly ConfigField[] = [
     'duration',
     'period',
     'deadline',
+    'events',
 ];
 
 function ownIssue(issue: ConfigIssue): boolean {
@@ -72,6 +77,7 @@ function apply(): void {
         duration: toNumber(duration.value),
         period: toNumber(period.value),
         deadline: toNumber(deadline.value),
+        rawEvents: sporadic.value ? events.value.trim() : '',
     });
 }
 </script>
@@ -130,7 +136,7 @@ function apply(): void {
                     unit="ticks"
                     numeric
                     :error="reasons('period')"
-                    hint="Inteiro ≥ 1; tarefa nova parte de 15. Periódica: até 10 jobs."
+                    hint="Inteiro. ≥ 1: periódica (até 10 jobs; tarefa nova parte de 15). 0: aperiódica, executa uma vez. Negativo: esporádica, e o valor absoluto é o intervalo mínimo entre chegadas."
                 />
                 <UiField
                     v-model="deadline"
@@ -138,7 +144,15 @@ function apply(): void {
                     unit="ticks"
                     numeric
                     :error="reasons('deadline')"
-                    hint="Inteiro ≥ 1, contado desde cada ativação."
+                    hint="Inteiro ≥ 1, contado desde cada ativação. 0 = sem prazo (só para aperiódica e esporádica)."
+                />
+                <UiField
+                    v-if="sporadic"
+                    v-model="events"
+                    class="task-dialog__wide"
+                    label="Instantes de chegada"
+                    :error="reasons('events')"
+                    hint="Instantes relativos ao ingresso, separados por vírgula, crescentes, com distância mínima igual ao valor absoluto do período (até 100)."
                 />
             </div>
             <UiAlert
@@ -184,6 +198,10 @@ function apply(): void {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: var(--spacing-md);
+}
+
+.task-dialog__wide {
+    grid-column: 1 / -1;
 }
 
 .task-dialog__swatch {
