@@ -2660,13 +2660,21 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
        durante a simulacao; altere o arquivo e recarregue"). Reenviar o valor
        atual segue aceito. `checkRemainingLimit` passa a usar o ultimo instante
        da lista na esporadica.
+    6. Interface: o dialogo de inclusao aceita periodo 0 e negativo, mostra o
+       campo de instantes quando o periodo e negativo e explica o prazo 0 como
+       "sem prazo"; o periodo de tarefa nao periodica aparece bloqueado com o
+       motivo. O formulario de tarefas da configuracao segue as regras da carga
+       (periodo 0 e negativo, instantes, prazo 0) e aplica o mesmo teste a
+       tarefa salva e a mudancas de algoritmo e CPUs, mostrando a recusa no
+       campo.
 - Alternativas descartadas: contar tarefas que ja terminaram (sem utilidade para a
   carga futura, mas exigiria definir "terminada" por tarefa); julgar tambem
   as edicoes que apenas reduzem a carga (travaria o conjunto acima do teto);
   suportar a mudanca de tipo (cada transicao muda ativacao e prioridade; a
   recusa e aceita por A.3.4).
 - Consequencias: testes de edicao anteriores que usavam cargas acima do teto
-  ganharam folga (duracao menor, periodos maiores ou mais CPUs); os dialogos e a
-  exibicao de U e do teto na interface ficam para as camadas seguintes.
-  Verificacao: `src/core/simulator.edit.schedulability.test.ts` e
-  `src/core/edit.test.ts`.
+  ganharam folga (duracao menor, periodos maiores ou mais CPUs); a exibicao de U
+  e do teto na interface fica para a fatia de inspecao. Verificacao:
+  `src/core/simulator.edit.schedulability.test.ts`, `src/core/edit.test.ts`,
+  `src/renderer/features/editing/*.test.ts`,
+  `src/renderer/features/configuration/*.test.ts` e `src/renderer/App.test.ts`.
