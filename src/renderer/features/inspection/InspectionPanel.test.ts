@@ -42,9 +42,11 @@ const data: InspectionData = {
                     completedAt: null,
                     deadlineMissed: false,
                     eligible: true,
+                    servedBy: null,
                     suspended: false,
                 },
             ],
+            server: null,
         },
         {
             definition: withDerivedShape({
@@ -71,9 +73,11 @@ const data: InspectionData = {
                     completedAt: 2,
                     deadlineMissed: false,
                     eligible: false,
+                    servedBy: null,
                     suspended: false,
                 },
             ],
+            server: null,
         },
     ],
     futureJobs: [
@@ -85,6 +89,7 @@ const data: InspectionData = {
         }),
     ],
     cpuOff: [],
+    hasServers: false,
 };
 
 describe('InspectionPanel', () => {
