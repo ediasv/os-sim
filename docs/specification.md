@@ -7,8 +7,8 @@ periodicas, multiplas CPUs, RM e EDF. O Projeto B (REQ-11 em diante) estende a
 Parte A com tarefas aperiodicas, esporadicas, servidores e teste de
 escalonabilidade; o desenho aprovado esta em
 [Desenho do Projeto B](superpowers/specs/2026-12-03-projeto-b-design.md) e a
-primeira fatia entregue e a carga do arquivo e os tipos de tarefa (REQ-11).
-Comecar pelo nucleo e testes; construir a interface depois.
+primeira fatia entregue e a carga do arquivo, os tipos de tarefa e o teste
+(REQ-11 e REQ-12). Comecar pelo nucleo e testes; construir a interface depois.
 DM, mutex, E/S e comunicacao nao fazem parte desta entrega.
 
 - [Enunciado v0.7](references/objetivo-do-trabalho.pdf): fonte normativa dos requisitos
@@ -133,9 +133,9 @@ Fonte: A.4 a A.4.3.
 - Quantum limita uma fatia; vencimento devolve job incompleto a fila e reavalia,
   podendo selecionar o mesmo job. DEC-03 registra a interpretacao adotada; o job
   com fatia vencida mantem o primeiro desempate (DEC-18).
-- Nao calcular nem exibir testes de escalonabilidade (utilizacao, limites de
-  RM/EDF); texto que os citar traz a ressalva de DEC-26. O enunciado v0.7
-  exige o teste no Projeto B (REQ-12, proxima fatia).
+- O teste de escalonabilidade por utilizacao passou a ser obrigatorio no
+  Projeto B (REQ-12, DEC-54); DEC-26 esta revogada. O teste e suficiente, nao
+  exato, e o texto que o citar deve dizer isso.
 - Aceitacao: politica de teste valida o motor independentemente de RM/EDF; testes
   separados conferem prioridades, preempcoes e cada nivel de desempate.
 
@@ -183,9 +183,9 @@ Fonte: gerais 5 e 6; A.5.
 
 Fonte normativa: enunciado v0.7, Projeto B (paginas 9 e 10), e respostas do
 professor registradas no [desenho](superpowers/specs/2026-12-03-projeto-b-design.md).
-Esta secao cobre a primeira fatia: carga e tipos. O teste de escalonabilidade, o motor de servidores,
+Esta secao cobre a primeira fatia: carga, tipos e teste. O motor de servidores,
 o Gantt dos servidores e a edicao ficam para as proximas fatias. Itens que
-mudam a Parte A: DEC-29 (revogada na carga), REQ-06 e REQ-08 (acima).
+mudam a Parte A: DEC-29 e DEC-26 (revogadas), REQ-06 e REQ-07 (acima).
 
 ### REQ-11: Tipos de tarefa e carga do Projeto B
 
@@ -211,13 +211,34 @@ Fonte: B.1.1 a B.1.3, B.2; professor (limite de 100 instantes).
   esporadicas concorrem diretamente (RM: menor prioridade; EDF: proprio prazo).
 - Aceitacao: o exemplo do professor
   ([caso-teste-rt-b-exemplo.txt](references/caso-teste-rt-b-exemplo.txt))
-  carrega sem erro e sem aviso, com `sS1` e `Ps02` reconhecidos como
+  carrega sem erro e sem recusa, com `sS1` e `Ps02` reconhecidos como
   servidores, `15` e `esp02` como esporadicas com seus instantes e as
   aperiodicas com prazo; periodo 0 ou vazio fica 0 e aperiodica; cada regra de
   recusa da lista de eventos tem teste. Verificacao:
   `src/core/taskKind.test.ts`, `src/core/config.test.ts`,
   `src/core/loadConfig.test.ts`, `src/core/taskTypes.simulation.test.ts` e
   `src/main/projectBExample.test.ts`.
+
+### REQ-12: Teste de escalonabilidade
+
+Fonte: B.3; professor (teto do algoritmo vezes o numero de CPUs).
+
+- Utilizacao: periodica `C/P`; servidor PS, DS e SS `C/P`; BS 0; esporadica
+  `C/|periodo|` somente se o sistema nao tem servidor; aperiodica nao entra.
+  Teto: EDF `m`; RM `m * n * (2^(1/n) - 1)`, com `n` o numero de termos
+  somados; sem termos, aceita (DEC-54).
+- Na carga o teste roda tarefa por tarefa na ordem do arquivo: a tarefa que
+  levaria o conjunto acima do teto e recusada (nao entra) e as demais seguem. Cada
+  recusa vira aviso em portugues com a utilizacao antes, a utilizacao com a
+  tarefa e o teto. O teste e suficiente, nao exato, e o aviso diz isso.
+- A funcao e exposta para a edicao durante a simulacao (proxima fatia).
+- Pendente com o professor: esporadica atendida por servidor entra com
+  `C/min` ou esta coberta pelo servidor (proposta: coberta); trocar a regra e
+  mudar `SPORADIC_COUNTS_WITH_SERVER`.
+- Aceitacao: o exemplo do professor passa com U = 0,667 sob o teto RM 0,757
+  (n = 4); aceita, recusa e tetos RM e EDF com varias CPUs cobertos em
+  `src/core/schedulability.test.ts`; as demos de sobrecarga (03 e 07)
+  carregam com as ultimas tarefas recusadas.
 
 ## Questoes abertas antes das entregas afetadas
 
