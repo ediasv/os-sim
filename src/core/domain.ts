@@ -149,10 +149,34 @@ export interface Job extends JobRef {
     completedAt: number | null;
     /** Set once when the deadline passes with work left; the job keeps running (DEC-04). */
     deadlineMissed: boolean;
+    /**
+     * Server that serves this request, set the first time a server offers it
+     * and the policy runs it; it stays until the job ends (B.1.1, DEC-56).
+     * Always null for jobs of periodic tasks and when no server exists.
+     */
+    servedBy: TaskId | null;
 }
 
 /** User-selected task state; independent from the current job (DEC-37, DEC-43). */
 export type TaskStatus = 'ready' | 'forced' | 'suspended' | 'concluded';
+
+/**
+ * Budget state of a server (A.1.3: it lives in the server's own TCB, DEC-56).
+ * BS keeps `capacity` 0 and no period: it has neither (B.2). PS and DS start
+ * with no period running, `nextReplenishment` at the arrival, and at each
+ * period start the capacity returns to the duration. SS is not run yet
+ * (DEC-57 is reserved): it keeps a full capacity and never replenishes.
+ */
+export interface ServerState {
+    /** Units still available in the current period; one is spent per tick a request of this server executes. */
+    capacity: number;
+    /** Start of the current period, or null before the first one. */
+    periodStart: number | null;
+    /** `periodStart` plus the relative deadline: the priority EDF reads (DEC-56). */
+    periodDeadline: number | null;
+    /** Start of the next period, which restores the capacity; null for BS and SS. */
+    nextReplenishment: number | null;
+}
 
 /**
  * Task Control Block: the single structure holding a task's characteristics,
@@ -166,6 +190,8 @@ export interface TaskControlBlock {
     jobs: Job[];
     /** Tick of the next due activation; null once the task reached `maxJobs` (DEC-37). */
     nextActivation: number | null;
+    /** Budget of a server task (DEC-56); null for every other kind. */
+    server: ServerState | null;
 }
 
 /** One logical CPU. Ids run from 1 to cpuCount so they read naturally in the UI. */
@@ -185,6 +211,8 @@ export interface ExecutionSlice {
     readonly job: JobRef;
     readonly start: number;
     readonly end: number;
+    /** Server that served the request during this slice, or null (Gantt, DEC-56). */
+    readonly server: TaskId | null;
 }
 
 /**
@@ -253,6 +281,24 @@ export type SimulationEvent =
           readonly interrupted: readonly JobRef[];
           readonly time: number;
           readonly taskId: TaskId;
+      }
+    | {
+          /** A PS or DS period began and its capacity returned to the duration (DEC-56). */
+          readonly kind: 'capacity-replenished';
+          readonly time: number;
+          readonly taskId: TaskId;
+          readonly capacity: number;
+      }
+    | {
+          /**
+           * A server ran out of capacity: `spent` when requests used it up,
+           * `discarded` when a polling server found nothing to serve and gave
+           * the rest up until its next period (DEC-56).
+           */
+          readonly kind: 'capacity-exhausted';
+          readonly time: number;
+          readonly taskId: TaskId;
+          readonly reason: 'spent' | 'discarded';
       }
     | {
           readonly kind: 'cpu-off';

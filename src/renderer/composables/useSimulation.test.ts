@@ -70,7 +70,13 @@ describe('useSimulation', () => {
         sim.load(oneTask);
         expect(sim.tick()).toEqual({ ok: true });
         expect(sim.view.value.executions).toEqual([
-            { cpuId: 1, job: { taskId: '1', index: 0 }, start: 0, end: 1 },
+            {
+                cpuId: 1,
+                job: { taskId: '1', index: 0 },
+                start: 0,
+                end: 1,
+                server: null,
+            },
         ]);
     });
 
@@ -136,7 +142,13 @@ describe('useSimulation', () => {
         // The next tick extends this interval to [0, 2) in the live state.
         expect(second.clock).toBe(1);
         expect(second.executions).toEqual([
-            { cpuId: 1, job: { taskId: '1', index: 0 }, start: 0, end: 1 },
+            {
+                cpuId: 1,
+                job: { taskId: '1', index: 0 },
+                start: 0,
+                end: 1,
+                server: null,
+            },
         ]);
         expect(view.value.executions[0].end).toBe(2);
         expect(Object.isFrozen(first)).toBe(true);

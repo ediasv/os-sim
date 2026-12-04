@@ -7,6 +7,7 @@ import {
     type SimulationSnapshot,
     type SimulationState,
     type SystemConfig,
+    type TaskControlBlock,
     type TaskId,
 } from './domain';
 import { findInconsistencies } from './consistency';
@@ -23,6 +24,15 @@ import {
 } from './policy';
 import { drawWinners } from './draw';
 import { activateDueJobs } from './activation';
+import {
+    chargeServers,
+    discardCapacity,
+    hasServers,
+    isRequestTask,
+    offerRequests,
+    recordExhausted,
+    replenishServers,
+} from './servers';
 import { createInitialState, restoreState, takeSnapshot } from './snapshot';
 import { SnapshotHistory } from './history';
 import { EditRefusal, SimulationRefusal } from './refusal';
@@ -323,6 +333,7 @@ export class Simulator {
      */
     private startStages(edits: readonly Edit[]): void {
         activateDueJobs(this.state);
+        replenishServers(this.state);
         this.applyEditStage(edits);
         this.dispatch();
     }
@@ -330,9 +341,15 @@ export class Simulator {
     /** One step from the live state, in the order of "Fluxo de um passo". */
     private advanceStages(edits: readonly Edit[]): void {
         this.executeTick();
+        // Debit before the clock moves, while the CPUs still own the jobs that
+        // executed; the exhaustion is logged after the boundary's completions
+        // and deadline misses (DEC-22, DEC-56).
+        const exhausted = chargeServers(this.state);
         this.state.clock++;
         this.completeJobsAndRecordDeadlineMisses();
+        recordExhausted(this.state, exhausted);
         activateDueJobs(this.state);
+        replenishServers(this.state);
         this.applyEditStage(edits);
         this.expireSlices();
         this.dispatch();
@@ -498,6 +515,7 @@ export class Simulator {
                     job: { taskId: job.taskId, index: job.index },
                     start: this.state.clock,
                     end: this.state.clock + 1,
+                    server: job.servedBy,
                 });
             }
         }
@@ -616,14 +634,10 @@ export class Simulator {
         );
         const forced = eligible.filter((ref) => forcedIds.has(ref.taskId));
         const remaining = eligible.filter((ref) => !forcedIds.has(ref.taskId));
-        const view = buildPolicyView(
-            this.state,
-            remaining,
-            this.state.config.cpuCount - forced.length,
-        );
-        // Without candidates nothing is selected, so a lookup lacking the
-        // algorithm is fine there; with candidates, construction and edits
-        // have already refused an algorithm without a policy.
+        // With a server, requests reach the policy only as the ones a server
+        // offers, carrying its priority; without one they compete directly
+        // (DEC-55, DEC-56). The policy is resolved first because ranking the
+        // servers asks it too.
         const policy =
             this.resolvePolicy(this.state.config.algorithm) ??
             (eligible.length === 0 ? NO_WORK_POLICY : undefined);
@@ -632,6 +646,25 @@ export class Simulator {
                 `No scheduling policy is registered for algorithm ${this.state.config.algorithm}.`,
             );
         }
+        const withServers = hasServers(this.state);
+        const isRequest = (ref: JobRef) =>
+            withServers && isRequestTask(this.findTask(ref.taskId)!.definition);
+        const offer = withServers
+            ? offerRequests(this.state, remaining.filter(isRequest), policy)
+            : { offers: [], discards: [] };
+        discardCapacity(this.state, offer.discards);
+        const serverOf = new Map(
+            offer.offers.map(({ ref, server }) => [key(ref), server]),
+        );
+        const candidates = remaining.filter(
+            (ref) => !isRequest(ref) || serverOf.has(key(ref)),
+        );
+        const view = buildPolicyView(
+            this.state,
+            candidates,
+            this.state.config.cpuCount - forced.length,
+            (ref) => serverOf.get(key(ref)),
+        );
         const decision = policy.select(view);
         // Read `selected` a single time: a getter could answer differently later.
         const rawSelected: unknown =
@@ -776,6 +809,12 @@ export class Simulator {
                 throw new Error(`Selected job ${key(nextRef)} does not exist.`);
             }
             job.state = 'running';
+            // The request that runs through a server stays bound to it until
+            // it ends (B.1.1, DEC-56).
+            const serving = serverOf.get(key(nextRef));
+            if (serving !== undefined && job.servedBy === null) {
+                job.servedBy = serving.taskId;
+            }
         }
 
         const inconsistencies = findInconsistencies(this.state);
@@ -786,9 +825,12 @@ export class Simulator {
         }
     }
 
+    private findTask(taskId: TaskId): TaskControlBlock | undefined {
+        return this.state.tasks.find((tcb) => tcb.definition.id === taskId);
+    }
+
     private findJob(ref: JobRef): Job | undefined {
-        return this.state.tasks.find((tcb) => tcb.definition.id === ref.taskId)
-            ?.jobs[ref.index];
+        return this.findTask(ref.taskId)?.jobs[ref.index];
     }
 
     /**

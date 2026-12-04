@@ -87,6 +87,7 @@ describe('takeSnapshot', () => {
             state: 'running',
             completedAt: null,
             deadlineMissed: false,
+            servedBy: null,
         });
         state.cpus[0].running = { taskId: '1', index: 0 };
         state.events.push({
