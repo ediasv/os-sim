@@ -1,11 +1,12 @@
 /**
  * Loads configuration text: syntax by the parser, then semantics by the core
  * validator (DEC-19). The semantic rules stay in `validateConfig`; this module
- * places its problems on the file and warns about fields a BS server ignores
- * (DEC-53).
+ * places its problems on the file, warns about fields a BS server ignores and
+ * applies the schedulability test to each task in file order (DEC-53, DEC-54).
  */
 import { FILE_LABELS, validateConfig, type ConfigIssue } from './config';
-import type { SystemConfig, TaskId } from './domain';
+import type { SystemConfig, TaskDefinition, TaskId } from './domain';
+import { admitTask, schedulabilityRefusalMessage } from './schedulability';
 import {
     analyzeConfig,
     type ConfigDiagnosticValueKind,
@@ -14,7 +15,7 @@ import {
     type ConfigSourceLines,
 } from './parser';
 
-/** A task the loader changed; it never blocks loading (DEC-53). */
+/** A task the loader changed or refused; it never blocks loading (DEC-53, DEC-54). */
 export type ConfigLoadWarning = ConfigParseIssue & { readonly taskId: TaskId };
 
 export type ConfigLoadResult =
@@ -23,7 +24,7 @@ export type ConfigLoadResult =
           /** Validated copy, as `validateConfig` returns it. */
           readonly config: SystemConfig;
           readonly lines: ConfigSourceLines;
-          /** Fields the loader ignored, such as a BS server's capacity and period. */
+          /** BS ignored fields and schedulability refusals; refused tasks are not in `config`. */
           readonly warnings: readonly ConfigLoadWarning[];
       }
     | {
@@ -47,11 +48,15 @@ export function loadConfig(text: string): ConfigLoadResult {
     const { draft } = analysis;
     const validation = validateConfig(draft.config);
     if (validation.ok) {
+        const admitted = admitTasks(validation.config, draft);
         return {
             ok: true,
-            config: validation.config,
-            lines: draft.lines,
-            warnings: ignoredFieldWarnings(validation.config, draft),
+            config: admitted.config,
+            lines: admitted.lines,
+            warnings: [
+                ...ignoredFieldWarnings(validation.config, draft),
+                ...admitted.warnings,
+            ].sort((a, b) => a.line - b.line),
         };
     }
     return {
@@ -86,6 +91,61 @@ function ignoredFieldWarnings(
             } satisfies ConfigLoadWarning;
         });
     });
+}
+
+/**
+ * Applies the schedulability test task by task in file order (B.3, DEC-54): a
+ * task that would push the set past the ceiling is refused and the later ones
+ * are still tried, each against the tasks accepted so far. Refusals become
+ * warnings carrying the numbers of the test. The line map is filtered along
+ * with the tasks so it keeps describing the returned configuration.
+ */
+function admitTasks(
+    config: SystemConfig,
+    draft: ConfigDraft,
+): {
+    config: SystemConfig;
+    lines: ConfigSourceLines;
+    warnings: ConfigLoadWarning[];
+} {
+    const accepted: TaskDefinition[] = [];
+    const lines: number[] = [];
+    const warnings: ConfigLoadWarning[] = [];
+    // "Has a server" holds for the whole file, so a sporadic task listed before
+    // its server is judged like one listed after it (DEC-54 item 4).
+    const systemHasServer = config.tasks.some((t) => t.kind === 'server');
+    config.tasks.forEach((task, taskIndex) => {
+        const verdict = admitTask(
+            accepted,
+            task,
+            config.algorithm,
+            config.cpuCount,
+            systemHasServer,
+        );
+        const line = draft.lines.tasks[taskIndex];
+        if (verdict.accepted) {
+            accepted.push(task);
+            lines.push(line);
+            return;
+        }
+        warnings.push({
+            line,
+            field: 'tarefa',
+            value: null,
+            valueKind: 'combined',
+            origin: 'schedulability',
+            taskId: task.id,
+            message: `Linha ${line}, campo tarefa: ${schedulabilityRefusalMessage(task.id, verdict, config.algorithm, config.cpuCount)}`,
+        });
+    });
+    if (accepted.length === config.tasks.length) {
+        return { config, lines: draft.lines, warnings };
+    }
+    return {
+        config: Object.freeze({ ...config, tasks: Object.freeze(accepted) }),
+        lines: { header: draft.lines.header, tasks: lines },
+        warnings,
+    };
 }
 
 /**

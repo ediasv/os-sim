@@ -2,7 +2,7 @@
  * Acceptance of the professor's Project B example (A.3.3.7: a valid file that
  * does not load is a grave failure). The reference copy in `docs/references/`
  * and the demonstration copy in `demoConfigs/` must stay identical and load
- * with no error and no warning.
+ * with no error and no refusal in the schedulability test.
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +10,7 @@ import { assert, describe, expect, it } from 'vitest';
 import { findInconsistencies } from '../core/consistency';
 import { createSimulator } from '../core/createSimulator';
 import { loadConfig } from '../core/loadConfig';
+import { utilizationCeiling, utilizationOf } from '../core/schedulability';
 
 const read = (relative: string) =>
     readFileSync(
@@ -31,7 +32,7 @@ describe("professor's Project B example", () => {
         expect(read(DEMO)).toBe(read(REFERENCE));
     });
 
-    it('loads with the system line and all nine tasks and no warning', () => {
+    it('loads with the system line and all nine tasks, no refusal and no warning', () => {
         const { config, warnings } = loaded();
 
         expect(config).toMatchObject({
@@ -100,6 +101,19 @@ describe("professor's Project B example", () => {
             ['a2', 10, 5, 5],
             ['a003', 5, 1, 2],
         ]);
+    });
+
+    it('passes the schedulability test with U = 0.667 under the RM ceiling 0.757', () => {
+        const { config } = loaded();
+        const { value, terms } = utilizationOf(config.tasks);
+
+        // Periodic 2/10 and 1/15, servers 2/10 and 3/15. The two sporadic
+        // tasks are covered by the servers, so they add no term.
+        expect(terms).toBe(4);
+        expect(value).toBeCloseTo(2 / 10 + 1 / 15 + 2 / 10 + 3 / 15, 10);
+        expect(value).toBeCloseTo(0.667, 3);
+        expect(utilizationCeiling('RM', 1, terms)).toBeCloseTo(0.757, 3);
+        expect(value).toBeLessThanOrEqual(utilizationCeiling('RM', 1, terms));
     });
 
     it('runs to the end without an inconsistency', () => {
