@@ -2396,8 +2396,9 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
        absoluto do job. Sem servidor em acao, aperiodicas e esporadicas
        concorrem diretamente.
     7. Inclusao por edicao: `includeTask` e `checkTaskField` passam pelo
-       `validateConfig` e recalculam o tipo, mas a edicao de periodo recusa
-       valores < 1 (mudar de tipo fica para a fatia de edicao).
+       `validateConfig` e recalculam o tipo; a edicao de periodo recusa
+       valores < 1 (mudar de tipo segue recusado, e a inclusao de aperiodica e
+       esporadica foi aberta em DEC-59).
 - Alternativas descartadas: tipo derivado em cada uso (espalha a leitura do
   ID); campos opcionais na definicao (permitiria `kind` ausente e `maxJobs`
   indefinido); manter o periodo padrao (contraria B.1.2).
@@ -2449,7 +2450,9 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
   com as ultimas tarefas recusadas; os testes dessas demos rodam o motor sobre
   o arquivo sem o teste (`parseConfig` + `requireValidConfig`) para manter a
   conferencia da perda de prazo. A inclusao e edicao durante a simulacao e a
-  exibicao de U e do teto ficam para a fatia de edicao e interface.
+  exibicao de U e do teto ficam para a fatia de edicao e interface. A edicao
+  foi feita em DEC-59; a exibicao de U e do teto fica para a fatia de
+  interface.
 
 ### DEC-55: Requisicoes, fila compartilhada e aperiodicas sem servidor
 
@@ -2616,3 +2619,54 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
   carrega a capacidade apos a reposicao, nao a duracao; campos novos em
   `ServerState` exigem atualizar quem monta o estado a mao (testes). A figura
   2.17 e conferida em versao dobrada (CSS 5, chegadas 9 e 16, duracoes 2).
+
+### DEC-59: Edicao no Projeto B (teste de escalonabilidade e tarefas aperiodica e esporadica)
+
+- Estado: proposta em 2026-12-03 (fatia de edicao do Projeto B; aguarda
+  aprovacao do usuario). Requisitos: REQ-05, REQ-11, REQ-12, REQ-13. Fonte:
+  enunciado v0.7 (A.3.1, A.3.4, B.3: o teste vale "antes de qualquer tarefa
+  ser aceita e incluida", inclusive as criadas durante a execucao) e
+  [desenho](superpowers/specs/2026-12-03-projeto-b-design.md). Estende DEC-37,
+  DEC-46, DEC-53 item 7 e DEC-54; usa a recusa de servidores de DEC-56.
+- Decisao:
+    1. Pelo teste: inclusao (`addTask`) e as edicoes que mudam a utilizacao ou
+       o teto (duracao, periodo, quantidade de CPUs, algoritmo) passam por
+       `judgeChange` sobre o conjunto vigente na edicao em curso (DEC-45): o
+       alvo antes e depois do item. O prazo, a cor e o ingresso nao entram. A
+       recusa e um `EditRefusal` do item, sem aplicacao parcial (a edicao
+       inteira e recusada, como em DEC-37), com `schedulabilityRefusalMessage`
+       na inclusao (U antes, U com a tarefa, teto, algoritmo e CPUs) e
+       `schedulabilityEditRefusalMessage` nas demais ("U depois da alteracao").
+    2. Conjunto testado: as tarefas do alvo que nao estao concluidas. Tarefa
+       concluida pelo usuario sai da soma (nao pede mais CPU); a que apenas
+       terminou seus jobs sem ser concluida continua contando, a leitura mais
+       simples e a segura (superestima a carga, nunca subestima). Tarefas
+       incluidas antes no mesmo tick contam, na ordem dos itens.
+    3. So a piora e julgada: o item e recusado quando a utilizacao sobe ou o
+       teto cai e o resultado fica acima do teto. Um conjunto ja acima do teto
+       (so possivel sem passar pela carga) pode ser reduzido aos poucos em vez
+       de ficar travado; ja o que o piora e recusado.
+    4. Inclusao de aperiodica e esporadica: `NewTask` ganha `rawEvents`
+       opcional; periodo 0 inclui aperiodica e negativo inclui esporadica, com a
+       mesma validacao da carga (`validateConfig`, `parseSporadicEvents`), prazo
+       0 so para esses tipos, ativacao em `ingresso + instante` e atendimento
+       por servidor quando ha (DEC-55). A esporadica sem servidor soma
+       `C/|periodo|` no teste (DEC-54); a aperiodica nao soma e entra sempre.
+       Servidor continua recusado por ID (DEC-56).
+    5. Mudar o tipo continua recusado, agora com motivo proprio: periodo < 1 em
+       tarefa periodica (a mensagem de periodo mais o aviso de que 0 ou
+       negativo mudaria o tipo) e qualquer periodo diferente do atual em tarefa
+       aperiodica ou esporadica ("o periodo define o tipo ... nao suportado
+       durante a simulacao; altere o arquivo e recarregue"). Reenviar o valor
+       atual segue aceito. `checkRemainingLimit` passa a usar o ultimo instante
+       da lista na esporadica.
+- Alternativas descartadas: contar tarefas que ja terminaram (sem utilidade para a
+  carga futura, mas exigiria definir "terminada" por tarefa); julgar tambem
+  as edicoes que apenas reduzem a carga (travaria o conjunto acima do teto);
+  suportar a mudanca de tipo (cada transicao muda ativacao e prioridade; a
+  recusa e aceita por A.3.4).
+- Consequencias: testes de edicao anteriores que usavam cargas acima do teto
+  ganharam folga (duracao menor, periodos maiores ou mais CPUs); os dialogos e a
+  exibicao de U e do teto na interface ficam para as camadas seguintes.
+  Verificacao: `src/core/simulator.edit.schedulability.test.ts` e
+  `src/core/edit.test.ts`.
