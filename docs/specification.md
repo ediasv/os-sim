@@ -133,9 +133,9 @@ Fonte: A.4 a A.4.3.
 - Quantum limita uma fatia; vencimento devolve job incompleto a fila e reavalia,
   podendo selecionar o mesmo job. DEC-03 registra a interpretacao adotada; o job
   com fatia vencida mantem o primeiro desempate (DEC-18).
-- Nao calcular nem exibir testes de escalonabilidade (utilizacao, limites de
-  RM/EDF); texto que os citar traz a ressalva de DEC-26. O enunciado v0.7
-  exige o teste no Projeto B (REQ-12, proxima fatia).
+- O teste de escalonabilidade por utilizacao passou a ser obrigatorio no
+  Projeto B (REQ-12, DEC-54); DEC-26 esta revogada. O teste e suficiente, nao
+  exato, e o texto que o citar deve dizer isso.
 - Aceitacao: politica de teste valida o motor independentemente de RM/EDF; testes
   separados conferem prioridades, preempcoes e cada nivel de desempate.
 
