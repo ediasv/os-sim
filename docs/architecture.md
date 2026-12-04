@@ -2449,3 +2449,103 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
   o arquivo sem o teste (`parseConfig` + `requireValidConfig`) para manter a
   conferencia da perda de prazo. A inclusao e edicao durante a simulacao e a
   exibicao de U e do teto ficam para a fatia de edicao e interface.
+
+### DEC-55: Requisicoes, fila compartilhada e aperiodicas sem servidor
+
+- Estado: proposta em 2026-12-03 (fatia 2 do Projeto B; aguarda aprovacao do
+  usuario). Requisitos: REQ-13, REQ-11. Fonte: enunciado v0.7 (B.1.1 e B.2.2),
+  professor e [desenho](superpowers/specs/2026-12-03-projeto-b-design.md).
+  Estende DEC-17 e DEC-53; a execucao pelos servidores esta em DEC-56.
+- Decisao:
+    1. Requisicao e o job de uma tarefa aperiodica ou esporadica
+       (`isRequestTask`). Um servidor nunca vira job (DEC-56): o invariante de
+       um job por CPU e as politicas trocaveis (A.4.2) ficam como estao.
+    2. Com pelo menos um servidor no arquivo (`hasServers`, estavel porque a
+       edicao nao inclui nem exclui servidor), a requisicao so chega a politica
+       como oferta de um servidor, com a prioridade dele (DEC-56). Sem nenhum
+       servidor, aperiodicas e esporadicas concorrem diretamente com as
+       periodicas: RM as poe abaixo das periodicas, empatadas entre si (DEC-53
+       item 6); EDF usa o prazo absoluto do proprio job, e a sem prazo
+       (`Infinity`) fica depois de toda periodica.
+    3. A fila compartilhada de requisicoes livres tem a ordem de `queueOrder`
+       (B.2.2): prazo absoluto finito crescente, depois as sem prazo; empate por
+       chegada (FIFO); depois a de menor duracao (A.4.3); o que sobrar mantem a
+       ordem das tarefas (ordenacao estavel). A ordem independe do algoritmo e
+       do servidor.
+    4. Uma requisicao que executou por um servidor fica presa a ele ate
+       terminar (`Job.servedBy`, gravado no despacho quando a politica a
+       escolhe com a oferta de um servidor; B.1.1). Nunca muda de servidor, mesmo
+       que outro tenha capacidade; `servedBy` e nulo para periodicas e quando
+       nao ha servidor.
+    5. Progresso (DEC-49): com servidores, uma requisicao elegivel so conta como
+       trabalho possivel se algum servidor pode atende-la (`canServeRequests`: BS,
+       PS ou DS nao suspenso nem concluido; o SS ainda nao oferece
+       requisicoes, DEC-57 reservada). Requisicao esperando o proximo periodo e atividade futura, nao
+       bloqueio.
+- Alternativas descartadas: servidor como job que empresta a CPU a uma
+  aperiodica (so uma CPU por servidor; o professor exigiu capacidade global em
+  varias CPUs); escalonador em dois niveis (duplica o desempate e quebra A.4.2).
+- Consequencias: a politica nao le o tipo da tarefa nem o algoritmo no motor; so
+  recebe `PolicyCandidate.server` (DEC-56). Verificacao:
+  `src/core/servers.simulation.test.ts` (ordem da fila, vinculo, sem servidor
+  habil), `src/core/taskTypes.simulation.test.ts` e
+  `src/core/policies.test.ts`.
+
+### DEC-56: Servidores BS, PS e DS no motor
+
+- Estado: proposta em 2026-12-03 (fatia 2 do Projeto B; aguarda aprovacao do
+  usuario). Requisito: REQ-13. Fonte: enunciado v0.7 (B.2), professor
+  (capacidade global por servidor; 1 tick = 1 unidade; oferta limitada pela
+  capacidade) e capitulo 2.8.1, figuras 2.14 a 2.16 (apoio). Estende DEC-55,
+  DEC-53 item 2 e DEC-22; o SS (DEC-57, reservada) fica para a camada seguinte.
+- Decisao:
+    1. O servidor e um orcamento no proprio TCB (`ServerState`: `capacity`,
+       `periodStart`, `periodDeadline`, `nextReplenishment`), copiado e
+       restaurado com os snapshots. Os periodos de PS e DS comecam em
+       `ingresso + k * periodo`, sem o limite de dez jobs; a cada inicio de
+       periodo o prazo do periodo e `inicio + prazo` e a capacidade volta a
+       `duracao` (sem acumular), com o evento `capacity-replenished`. Antes do
+       primeiro periodo o servidor nao oferece nada.
+    2. Oferta limitada (`offerRequests`, pura): cada servidor com capacidade
+       oferta no maximo a capacidade restante em requisicoes, primeiro as ja
+       presas a ele, depois livres da fila compartilhada (DEC-55 item 3). Os
+       servidores PS, DS e SS tomam requisicoes livres em ordem de prioridade
+       (ordenados pela propria politica por `rankServers`, uma visao com um
+       candidato por servidor, para o motor nunca ler o algoritmo) e o BS por
+       ultimo; uma requisicao tomada sai da fila dos demais. Com isso a
+       capacidade global gasta no tick nunca passa do que resta, em quantas
+       CPUs for.
+    3. Prioridade do servidor: `PolicyCandidate.server` (`ServerPriority`:
+       `period` e `absoluteDeadline`). RM le o periodo do servidor; EDF le o
+       prazo absoluto do periodo corrente; o restante do desempate le o job.
+       O BS empresta `Infinity` nos dois, abaixo de toda periodica em RM e EDF.
+    4. Gasto: `chargeServers` debita 1 unidade por requisicao que executou o
+       tick que termina, do servidor que a atendeu, antes de o relogio andar
+       (as CPUs ainda tem os jobs). Capacidade negativa seria defeito e lanca
+       erro. O BS tem orcamento infinito e nao e debitado.
+    5. PS descarta: no despacho, o PS com capacidade que acaba sem oferecer
+       nada (fila vazia, ou requisicao tomada por servidor de maior prioridade)
+       perde o restante ate o proximo periodo (`discardCapacity`, evento
+       `capacity-exhausted` com `reason: 'discarded'`). DS preserva a
+       capacidade durante o periodo, e a requisicao que chega depois e atendida
+       logo. BS nao tem capacidade nem periodo efetivos.
+    6. Eventos: `capacity-replenished` (`capacity` = valor depois) e
+       `capacity-exhausted` (`reason: 'spent'` quando requisicoes esgotaram,
+       `'discarded'` quando o PS desistiu). Ordem no passo (DEC-22): executa o
+       tick; `chargeServers`; relogio avanca; conclusoes e perdas de prazo;
+       `capacity-exhausted` por gasto; ativacoes; reposicoes de periodo; edicao;
+       quantum; despacho, onde ocorrem a oferta e o descarte do PS.
+    7. Servidores nao contam para o termino (`maxJobs` 0, ja terminados, DEC-53)
+       e nao impedem a deteccao de falta de progresso (DEC-55 item 5).
+    8. Invariantes em `findInconsistencies`: orcamento so em tarefa de servidor
+       e em [0, `duracao`] (BS nao tem); requisicao servida so por servidor
+       existente; com servidores, toda requisicao em execucao tem servidor; nenhum
+       servidor atende mais requisicoes em execucao que a capacidade.
+- Alternativas descartadas: 1 tick = meio tick para reproduzir as figuras
+  fracionadas (converte unidades no app todo; as figuras 2.15 e 2.16 sao
+  conferidas dobradas); capacidade por CPU (o professor pediu global); PS
+  mantendo capacidade ociosa (e o DS).
+- Consequencias: `Job.servedBy` e `ExecutionSlice.server` alimentam o Gantt na
+  fatia seguinte; a interface ignora os eventos novos ate la. Verificacao:
+  `src/core/servers.simulation.test.ts`, `src/core/servers.figures.test.ts`,
+  `src/core/policies.test.ts` e `src/core/consistency.test.ts`.
