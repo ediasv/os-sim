@@ -14,7 +14,7 @@ import {
     utilizationCeiling,
     utilizationOf,
 } from '../../../core/schedulability';
-import { hasServers, isRequestTask } from '../../../core/servers';
+import { hasServers, isRequestTask, queueOrder } from '../../../core/servers';
 
 /**
  * Projection of a snapshot for the system panel (FE-09). Reads the core
@@ -115,21 +115,6 @@ export interface SystemData {
      */
     readonly queue: readonly SystemJob[];
     readonly schedulability: SystemSchedulability;
-}
-
-/**
- * Order of the shared queue (B.2.2), the same the core uses to decide which
- * request a server takes first: finite deadlines first, by deadline, then the
- * ones without; then by arrival; then the shorter job. `servers.ts` keeps its
- * comparator private, so this mirrors it; a change there must change here.
- */
-function queueOrder(a: SystemJob, b: SystemJob): number {
-    const ascending = (x: number, y: number) => (x < y ? -1 : x > y ? 1 : 0);
-    return (
-        ascending(a.absoluteDeadline, b.absoluteDeadline) ||
-        ascending(a.activation, b.activation) ||
-        ascending(a.duration, b.duration)
-    );
 }
 
 function projectJob(
