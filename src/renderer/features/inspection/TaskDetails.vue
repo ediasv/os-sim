@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import UiButton from '../../components/UiButton.vue';
+import { computed } from 'vue';
+import { describeDeadline, describePeriod } from '../../snapshotQueries';
 import {
     describeTaskChoice,
     inspectionTaskStatusLabels,
+    taskTypeLabel,
     type InspectionTask,
 } from './inspection';
 
-defineProps<{
+const props = defineProps<{
     task: InspectionTask | null;
     inspectedTick: number;
 }>();
@@ -17,6 +20,42 @@ const emit = defineEmits<{ edit: [] }>();
 function statusLabel(status: InspectionTask['status']): string {
     return inspectionTaskStatusLabels[status];
 }
+
+const ticks = (text: string): string =>
+    /^\d+$/.test(text) ? `${text} ticks` : text;
+
+// Budget lines of a server: what the state holds, with "—" where the type has
+// no such thing (a BS has no capacity or period; an SS replenishes by its rule).
+const serverRows = computed(() => {
+    const server = props.task?.server ?? null;
+    if (server === null) return [];
+    const none = '—';
+    return [
+        {
+            label: 'Capacidade',
+            value:
+                server.capacity === null
+                    ? 'sem limite próprio (usa a CPU livre)'
+                    : `${server.capacity} de ${server.maxCapacity} ticks`,
+        },
+        {
+            label: 'Início do período',
+            value:
+                server.periodStart === null
+                    ? server.capacity === null
+                        ? none
+                        : 'aguardando o primeiro período'
+                    : `tick ${server.periodStart}`,
+        },
+        {
+            label: 'Próxima reposição',
+            value:
+                server.nextReplenishment === null
+                    ? none
+                    : `tick ${server.nextReplenishment}`,
+        },
+    ];
+});
 </script>
 
 <template>
@@ -29,6 +68,10 @@ function statusLabel(status: InspectionTask['status']): string {
             <div>
                 <dt>ID</dt>
                 <dd>{{ task.definition.id }}</dd>
+            </div>
+            <div>
+                <dt>Tipo</dt>
+                <dd>{{ taskTypeLabel(task.definition) }}</dd>
             </div>
             <div>
                 <dt>Estado</dt>
@@ -58,11 +101,15 @@ function statusLabel(status: InspectionTask['status']): string {
             </div>
             <div>
                 <dt>Período</dt>
-                <dd>{{ task.definition.period }} ticks</dd>
+                <dd>{{ ticks(describePeriod(task.definition)) }}</dd>
             </div>
             <div>
                 <dt>Prazo</dt>
-                <dd>{{ task.definition.deadline }} ticks</dd>
+                <dd>{{ ticks(describeDeadline(task.definition)) }}</dd>
+            </div>
+            <div v-for="row in serverRows" :key="row.label">
+                <dt>{{ row.label }}</dt>
+                <dd>{{ row.value }}</dd>
             </div>
             <div>
                 <dt>Tick inspecionado</dt>
