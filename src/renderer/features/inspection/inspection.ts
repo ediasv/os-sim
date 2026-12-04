@@ -20,7 +20,10 @@ export type InspectionTaskStatus =
     | 'awaiting-activation'
     | 'active'
     | 'awaiting-next-activation'
-    | 'completed';
+    | 'completed'
+    | 'server-background'
+    | 'server-available'
+    | 'server-exhausted';
 
 export const inspectionTaskStatusLabels: Readonly<
     Record<InspectionTaskStatus, string>
@@ -29,6 +32,9 @@ export const inspectionTaskStatusLabels: Readonly<
     active: 'Ativa',
     'awaiting-next-activation': 'Aguardando próxima ativação',
     completed: 'Terminada',
+    'server-background': 'Servidor de background',
+    'server-available': 'Servidor com capacidade',
+    'server-exhausted': 'Servidor sem capacidade',
 };
 
 export interface InspectionTaskDefinition {
@@ -225,10 +231,19 @@ function taskStatus(
     status: TaskStatus,
     jobs: readonly CurrentInspectionJob[],
     clock: number,
+    server: InspectionServer | null,
 ): InspectionTaskStatus {
     // A concluded task never activates again, whatever its jobs say (DEC-43).
     if (status === 'concluded') {
         return 'completed';
+    }
+    // A server has no jobs of its own: its status reads from its budget, the
+    // same one the task details show, so no rule is made up here.
+    if (server !== null) {
+        if (definition.arrival > clock) return 'awaiting-activation';
+        if (server.capacity === null) return 'server-background';
+        if (server.periodStart === null) return 'awaiting-activation';
+        return server.capacity > 0 ? 'server-available' : 'server-exhausted';
     }
     if (jobs.length === 0) {
         return definition.arrival > clock
@@ -338,6 +353,7 @@ export function projectInspection(
         const current = projected.findIndex(
             (job) => job.state !== 'completed' && job.state !== 'interrupted',
         );
+        const server = projectServer(tcb);
         const jobs =
             tcb.status === 'suspended' && current !== -1
                 ? projected.map((job, i) =>
@@ -352,11 +368,12 @@ export function projectInspection(
                 tcb.status,
                 jobs,
                 snapshot.clock,
+                server,
             ),
             choice: tcb.status,
             nextActivation: tcb.nextActivation,
             jobs,
-            server: projectServer(tcb),
+            server,
         };
     });
 
