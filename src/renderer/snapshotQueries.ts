@@ -26,3 +26,11 @@ function memoize<R>(query: (snapshot: Snapshot) => R) {
 
 export const eligibleJobs = memoize(findEligibleJobs);
 export const cpuOffSummary = memoize(summarizeCpuOff);
+
+/**
+ * Text of an absolute deadline. A request without deadline has `Infinity`
+ * (DEC-53), which must never reach the screen as a word of code.
+ */
+export function formatDeadline(deadline: number): string {
+    return Number.isFinite(deadline) ? String(deadline) : 'sem prazo';
+}
