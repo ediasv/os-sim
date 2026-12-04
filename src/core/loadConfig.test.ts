@@ -636,3 +636,94 @@ describe('sporadic tasks in a file (DEC-53)', () => {
         expect(issues[0].message).toContain('101 instantes');
     });
 });
+
+describe('schedulability test on load (DEC-54)', () => {
+    function loaded(text: string) {
+        const result = loadConfig(text);
+        if (!result.ok) throw new Error('expected a valid file');
+        return result;
+    }
+
+    it('accepts a set under the ceiling with no warning', () => {
+        const result = loaded('RM;5;1\n1;000001;0;1;4;4\n2;000002;0;1;4;4');
+        expect(result.config.tasks).toHaveLength(2);
+        expect(result.warnings).toEqual([]);
+    });
+
+    it('refuses the task that would pass the ceiling and keeps the others', () => {
+        const result = loaded(
+            [
+                'RM;5;1',
+                '1;000001;0;3;4;4',
+                '2;000002;0;1;4;4',
+                '3;000003;0;1;100;100',
+            ].join('\n'),
+        );
+
+        // U = 0.75 with task 1; task 2 would reach 1.0 (> 0.828); task 3 adds 0.01.
+        expect(result.config.tasks.map((t) => t.id)).toEqual(['1', '3']);
+        expect(result.lines).toEqual({ header: 1, tasks: [2, 4] });
+        expect(result.warnings).toEqual([
+            {
+                line: 3,
+                field: 'tarefa',
+                value: null,
+                valueKind: 'combined',
+                origin: 'schedulability',
+                taskId: '2',
+                message:
+                    'Linha 3, campo tarefa: a tarefa 2 foi recusada no teste de escalonabilidade: utilização antes 0,750; com a tarefa 1,000; teto 0,828 (RM, 1 CPU). O teste é suficiente, não exato.',
+            },
+        ]);
+    });
+
+    it('uses the EDF ceiling of m per CPU', () => {
+        const text = (algorithm: string, cpus: number) =>
+            `${algorithm};5;${cpus}\n1;000001;0;3;4;4\n2;000002;0;3;4;4\n3;000003;0;3;4;4`;
+        expect(loaded(text('EDF', 2)).config.tasks).toHaveLength(2);
+        expect(loaded(text('EDF', 3)).config.tasks).toHaveLength(3);
+    });
+
+    it('does not weigh aperiodic tasks', () => {
+        const result = loaded(
+            'RM;5;1\n1;000001;0;3;4;4\n2;000002;0;50;0;1\n3;000003;0;40;0;0',
+        );
+        expect(result.config.tasks).toHaveLength(3);
+        expect(result.warnings).toEqual([]);
+    });
+
+    it('refuses a sporadic task when no server covers it, and accepts it with a server', () => {
+        const sporadic = 'esp;000002;0;5;-10;10;0,10';
+        const without = loaded(`EDF;5;1\n1;000001;0;7;10;10\n${sporadic}`);
+        expect(without.config.tasks.map((t) => t.id)).toEqual(['1']);
+        expect(without.warnings[0].origin).toBe('schedulability');
+
+        const withServer = loaded(
+            `EDF;5;1\n1;000001;0;7;10;10\nSS1;000003;0;1;10;10\n${sporadic}`,
+        );
+        expect(withServer.config.tasks.map((t) => t.id)).toEqual([
+            '1',
+            'SS1',
+            'esp',
+        ]);
+    });
+
+    it('counts a server anywhere in the file, even listed after the sporadic task', () => {
+        // Without the server this sporadic task (U 0,7 + 0,7) would be refused.
+        const result = loaded(
+            'EDF;5;1\n1;000001;0;7;10;10\nesp;000002;0;7;-10;10;0,10\nSS1;000003;0;1;10;10',
+        );
+        expect(result.config.tasks.map((t) => t.id)).toEqual([
+            '1',
+            'esp',
+            'SS1',
+        ]);
+        expect(result.warnings).toEqual([]);
+    });
+
+    it('does not reload a refused task into the line map', () => {
+        const result = loaded('EDF;5;1\n1;000001;0;3;2;2\n2;000002;0;1;4;4');
+        expect(result.config.tasks.map((t) => t.id)).toEqual(['2']);
+        expect(result.lines.tasks).toEqual([3]);
+    });
+});
