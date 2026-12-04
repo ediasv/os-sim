@@ -58,6 +58,7 @@ describe('projectInspection with servers', () => {
             maxCapacity: 1,
             periodStart: 0,
             nextReplenishment: 6,
+            sporadic: null,
         });
         expect(task('A1').server).toBeNull();
     });
@@ -190,5 +191,58 @@ describe('projectSystem and SystemInspector with servers', () => {
         expect(wrapper.find('[data-testid="schedulability"]').exists()).toBe(
             true,
         );
+    });
+});
+
+// SS with capacity 3 per 6: the request of 2 makes it active from tick 0, and
+// the capacity it spends comes back later through replenishments.
+const SPORADIC = `RM;5;1
+SS1;005500;0;3;6;6;
+A1;000099;0;2;0;0;
+A2;990000;4;2;0;0;`;
+
+describe('Sporadic Server inspection', () => {
+    function panel(ticks: number) {
+        const data = projectInspection(simulate(SPORADIC, ticks));
+        return { data, wrapper: mount(InspectionPanel, { props: { data } }) };
+    }
+
+    it('projects the active interval and the pending replenishments', () => {
+        const { data } = panel(1);
+        const ss = data.tasks[0].server!;
+        expect(ss.sporadic).toEqual({
+            activeSince: 0,
+            activeConsumed: 1,
+            replenishments: [],
+        });
+        const after = panel(3).data.tasks[0].server!.sporadic!;
+        expect(after.activeSince).toBeNull();
+        expect(after.replenishments.length).toBeGreaterThan(0);
+    });
+
+    it('leaves the other server types without sporadic state', () => {
+        const data = projectInspection(simulate(QUEUED, 1));
+        expect(data.tasks[0].server!.sporadic).toBeNull();
+    });
+
+    it('shows the active interval while the server serves', () => {
+        const text = panel(1).wrapper.text();
+        expect(text).toContain('Intervalo ativo');
+        expect(text).toContain('desde o tick 0, consumiu 1 tick');
+        expect(text).toContain('Reposições pendentes');
+        expect(text).toContain('nenhuma');
+    });
+
+    it('shows each pending replenishment with instant and amount', () => {
+        const text = panel(3).wrapper.text();
+        expect(text).toContain('inativo');
+        expect(text).toMatch(/2 ticks no tick \d+/);
+    });
+
+    it('does not show sporadic rows for a PS', () => {
+        const wrapper = mount(InspectionPanel, {
+            props: { data: projectInspection(simulate(QUEUED, 1)) },
+        });
+        expect(wrapper.text()).not.toContain('Intervalo ativo');
     });
 });
