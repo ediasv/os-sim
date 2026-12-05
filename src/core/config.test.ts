@@ -411,4 +411,31 @@ describe('validateConfig: task types (DEC-53)', () => {
             expect(issues[0].message).toContain('maior ou igual a 0');
         });
     });
+
+    describe('servers', () => {
+        it.each(['PS1', 'ds2', 'Ss3'])(
+            'requires a positive period for %s',
+            (id) => {
+                const issues = issuesOf(line({ id, period: 0 }));
+                expect(issues).toHaveLength(1);
+                expect(issues[0]).toMatchObject({ field: 'period' });
+                expect(issues[0].message).toContain('de um servidor');
+            },
+        );
+
+        it('requires a capacity of at least 1', () => {
+            const issues = issuesOf(line({ id: 'PS1', duration: 0 }));
+            expect(issues.map((i) => i.field)).toEqual(['duration']);
+        });
+
+        it('accepts BS with period 0 and a capacity of at least 1', () => {
+            expect(issuesOf(line({ id: 'BS1', period: 0 }))).toEqual([]);
+        });
+
+        it('treats PS, PSa and PS1x as ordinary tasks with a period of 0', () => {
+            for (const id of ['PS', 'PSa', 'PS1x']) {
+                expect(issuesOf(line({ id, period: 0 }))).toEqual([]);
+            }
+        });
+    });
 });

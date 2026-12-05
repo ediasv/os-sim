@@ -535,3 +535,53 @@ describe('period 0 is aperiodic (DEC-53)', () => {
         },
     );
 });
+
+describe('BS servers (DEC-53)', () => {
+    it('warns once per ignored field and keeps the task', () => {
+        const result = loadConfig(
+            'RM;5;1\n1;F0E0D0;0;2;10;10\nbs1;0A0B0C;0;3;7;7',
+        );
+        if (!result.ok) throw new Error('expected a valid file');
+
+        expect(result.config.tasks.map((t) => t.id)).toEqual(['1', 'bs1']);
+        expect(result.warnings).toEqual([
+            {
+                line: 3,
+                field: 'duracao',
+                value: '3',
+                valueKind: 'received',
+                origin: 'bs-ignored-field',
+                taskId: 'bs1',
+                message:
+                    'Linha 3, campo duracao (valor 3): o servidor bs1 é do tipo BS, que não tem capacidade nem período próprios; o campo é ignorado.',
+            },
+            {
+                line: 3,
+                field: 'periodo',
+                value: '7',
+                valueKind: 'received',
+                origin: 'bs-ignored-field',
+                taskId: 'bs1',
+                message:
+                    'Linha 3, campo periodo (valor 7): o servidor bs1 é do tipo BS, que não tem capacidade nem período próprios; o campo é ignorado.',
+            },
+        ]);
+    });
+
+    it('still validates the ignored fields', () => {
+        expect(issuesOf('RM;5;1\nBS1;F0E0D0;0;0;7;7').map(where)).toEqual([
+            { line: 2, field: 'duracao', value: '0' },
+        ]);
+    });
+
+    it('warns nothing for PS, DS and SS', () => {
+        const result = loadConfig('RM;5;1\nPS1;F0E0D0;0;2;10;10');
+        expect(result.ok && result.warnings).toEqual([]);
+    });
+
+    it('refuses a server with a period below 1 as an error on the period', () => {
+        expect(issuesOf('RM;5;1\nSS1;F0E0D0;0;2;0;10').map(where)).toEqual([
+            { line: 2, field: 'periodo', value: '0' },
+        ]);
+    });
+});

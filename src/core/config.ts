@@ -12,7 +12,7 @@ import {
 } from './domain';
 import { freezeCopy } from './helpers/freezeCopy';
 import { taskIdKey, validateTaskId } from './taskId';
-import { deriveTaskShape } from './taskKind';
+import { deriveTaskShape, type TaskShape } from './taskKind';
 
 /** Configuration field an issue refers to, in the core's vocabulary. */
 export type ConfigField =
@@ -128,7 +128,7 @@ export function validateConfig(input: ConfigInput): ConfigResult {
 
     input.tasks.forEach((task, taskIndex) => {
         const shape = deriveTaskShape(task);
-        const fieldsValid = [
+        const numbersValid = [
             checkInteger(issues, 'arrival', task.arrival, taskIndex),
             checkInteger(issues, 'duration', task.duration, taskIndex),
             checkInteger(issues, 'period', task.period, taskIndex),
@@ -140,6 +140,8 @@ export function validateConfig(input: ConfigInput): ConfigResult {
                 shape.kind === 'aperiodic' ? 0 : MINIMUMS.deadline,
             ),
         ].every(Boolean);
+        const fieldsValid =
+            checkServerPeriod(issues, task, shape, taskIndex) && numbersValid;
 
         const idValid = checkTaskId(issues, firstIndexById, input, taskIndex);
 
@@ -267,6 +269,27 @@ function checkInteger(
         field,
         ...(taskIndex === undefined ? {} : { taskIndex }),
         message: `O campo ${FILE_LABELS[field]} deve ser um número inteiro maior ou igual a ${minimum}; valor recebido: ${describe(value)}.`,
+    });
+    return false;
+}
+
+/**
+ * A server other than BS replenishes its budget each period (B.2), so its
+ * period must be at least 1 (DEC-53). BS keeps its capacity and period fields
+ * but the loader warns they are ignored.
+ */
+function checkServerPeriod(
+    issues: ConfigIssue[],
+    task: TaskInput,
+    shape: TaskShape,
+    taskIndex: number,
+): boolean {
+    if (shape.kind !== 'server' || shape.serverKind === 'BS') return true;
+    if (task.period !== 0) return true;
+    issues.push({
+        field: 'period',
+        taskIndex,
+        message: `O campo ${FILE_LABELS.period} de um servidor ${shape.serverKind} deve ser um número inteiro maior ou igual a 1; valor recebido: ${describe(task.period)}.`,
     });
     return false;
 }

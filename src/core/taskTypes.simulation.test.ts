@@ -1,10 +1,13 @@
 /**
- * How the engine treats the Project B task types (DEC-53): a deadline of 0
- * means "no deadline".
+ * How the engine treats the Project B task types before servers run (DEC-53):
+ * "no deadline", and servers that never hold a run open. Servers do not
+ * execute yet; aperiodic tasks compete directly.
  */
 import { describe, expect, it } from 'vitest';
+import { findInconsistencies } from './consistency';
 import { createSimulator } from './createSimulator';
 import { DEFAULT_CONFIG, type AlgorithmId } from './domain';
+import { classifyProgress } from './progress';
 import { requireValidConfig } from './config';
 
 type Line = [
@@ -77,6 +80,41 @@ describe('deadline 0 means no deadline (DEC-53)', () => {
         expect(slices(snapshot)).toEqual([
             ['b', 0, 0, 1],
             ['a', 0, 3, 4],
+        ]);
+    });
+});
+
+describe('servers before the engine runs them (DEC-53)', () => {
+    it('create no job and do not keep the simulation open', () => {
+        const { snapshot, result } = simulate('RM', [
+            ['t1', 0, 1, 5, 5],
+            ['PS1', 0, 2, 10, 10],
+            ['bs2', 0, 3, 0, 1],
+        ]);
+
+        expect(result.kind).toBe('completed');
+        expect(snapshot.tasks[1].jobs).toEqual([]);
+        expect(snapshot.tasks[2].jobs).toEqual([]);
+        expect(snapshot.tasks[1].definition.kind).toBe('server');
+        expect(snapshot.clock).toBeLessThanOrEqual(46);
+        expect(classifyProgress(snapshot)).toEqual({ kind: 'finished' });
+        expect(findInconsistencies(snapshot)).toEqual([]);
+    });
+
+    it('finish immediately when the file has only servers', () => {
+        const { result } = simulate('EDF', [['SS1', 0, 1, 5, 5]]);
+        expect(result.kind).toBe('completed');
+    });
+
+    it('let aperiodic tasks compete directly with the periodic ones', () => {
+        const { snapshot } = simulate('RM', [
+            ['t1', 0, 2, 10, 10],
+            ['SS1', 0, 1, 10, 10],
+            ['a', 0, 1, 0, 5],
+        ]);
+        expect(slices(snapshot).slice(0, 2)).toEqual([
+            ['t1', 0, 0, 2],
+            ['a', 0, 2, 3],
         ]);
     });
 });
