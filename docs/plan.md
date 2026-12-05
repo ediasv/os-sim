@@ -768,6 +768,31 @@ Requisito: REQ-10; integracao de todos os anteriores.
   exercitado. Checkouts Windows anteriores ao `.gitattributes` mantem CRLF
   ate um refresh unico dos arquivos (ou novo clone).
 
+### EB: Projeto B
+
+Requisitos: REQ-11, REQ-12, REQ-13 (e revisoes de REQ-03, REQ-05 a REQ-09);
+desenho em [2026-12-03-projeto-b-design.md](superpowers/specs/2026-12-03-projeto-b-design.md).
+Fase propria para diferenciar o Projeto B das entregas E1-E6 do Projeto A.
+Cada issue corresponde a uma camada da pilha de PRs (#150 a #159).
+
+- #162 Reconhecer os tipos de tarefa na carga (DEC-53; PR #150).
+- #163 Teste de escalonabilidade na carga (DEC-54; PR #151).
+- #164 Prioridade do servidor na politica (DEC-56; PR #152).
+- #165 Servidores BS, PS e DS no motor (DEC-55, DEC-56; PR #153).
+- #166 Recusas de edicao de servidores (DEC-56; PR #154).
+- #167 Servidor esporadico (DEC-57; PR #155).
+- #168 Teste e novos tipos na edicao (DEC-59; PR #156).
+- #169 Dialogos de tarefa (DEC-59; PR #157).
+- #170 Gantt e SVG com servidores (DEC-58; PR #158).
+- #171 Inspecao de servidores, fila e teste (DEC-58; PR #159).
+- #173 Incluir os modulos do Projeto B na entrega em 20 arquivos (depende de #142).
+- #174 Validar o Projeto B no app e no pacote antes da defesa.
+- #175 Decidir com o professor as questoes abertas do Projeto B.
+
+Relacionadas, de fases do Projeto A: #172 (E6, regressao do cenario de
+prazos do professor; PR #160), #176 (E5, legibilidade da CPU no Gantt) e
+#177 (E5, prazos no cenario que falhou na defesa A).
+
 ### Itens de documentacao
 
 Issues `[Docs]`, sem fase no Project.
