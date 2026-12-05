@@ -169,6 +169,10 @@ Fonte: gerais 3; A.2.1 a A.2.5.
 - Atualizar a cada passo no modo interativo e exibir resultado no modo completo.
 - Exportar imagem da simulacao inteira, nao captura da janela nem apenas area
   visivel, sem teto arbitrario de tempo. Formato SVG definido em DEC-08.
+- Projeto B (B.4, DEC-58): mostrar quando o servidor executa (hachura, com as
+  CPUs usadas) e quando a aperiodica ou esporadica executa (borda tracejada se
+  servida, solida se concorre direto), com marcadores de reposicao e de
+  capacidade esgotada e entradas de legenda proprias.
 - Aceitacao: exportacao inclui todos os intervalos, tarefas, CPUs e legenda,
   mesmo quando a tela precisa de rolagem ou zoom.
 
@@ -337,8 +341,8 @@ capitulo 2.8.1 (apoio). O SS segue DEC-57.
   roda ate o fim sem inconsistencia, com as requisicoes atendidas por `sS1` e
   `Ps02`; duas aperiodicas de duracao 3 chegando juntas a um SS de capacidade
   5 em 2 CPUs gastam a capacidade em paralelo e a pendente termina na
-  reposicao; retroceder e avancar reproduz o mesmo resultado (REQ-04).
-  Verificacao:
+  reposicao; retroceder e
+  avancar reproduz o mesmo resultado (REQ-04). Verificacao:
   `src/core/servers.simulation.test.ts`, `src/core/servers.sporadic.test.ts`,
   `src/core/servers.figures.test.ts`,
   `src/core/simulator.servers.edit.test.ts`, `src/core/consistency.test.ts` e
