@@ -2390,8 +2390,9 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
        absoluto do job. Sem servidor em acao, aperiodicas e esporadicas
        concorrem diretamente.
     7. Inclusao por edicao: `includeTask` e `checkTaskField` passam pelo
-       `validateConfig` e recalculam o tipo, mas a edicao de periodo recusa
-       valores < 1 (mudar de tipo fica para a fatia de edicao).
+       `validateConfig` e recalculam o tipo; a edicao de periodo recusa
+       valores < 1 (mudar de tipo segue recusado, e a inclusao de aperiodica e
+       esporadica foi aberta em DEC-59).
 - Alternativas descartadas: tipo derivado em cada uso (espalha a leitura do
   ID); campos opcionais na definicao (permitiria `kind` ausente e `maxJobs`
   indefinido); manter o periodo padrao (contraria B.1.2).

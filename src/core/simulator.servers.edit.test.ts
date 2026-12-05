@@ -112,15 +112,6 @@ describe('editing a server is refused with a reason', () => {
         );
     });
 
-    it('refuses to include a sporadic task (negative period)', () => {
-        const sim = withServer();
-        const { items } = refusal(sim, {
-            kind: 'addTask',
-            task: { arrival: 0, duration: 1, period: -5, deadline: 5 },
-        });
-        expect(items[0].reason).toContain('esporádica');
-    });
-
     it('refuses to force or conclude a server, and accepts suspending and resuming it (#184)', () => {
         const sim = withServer();
         for (const state of ['forced', 'concluded'] as const) {

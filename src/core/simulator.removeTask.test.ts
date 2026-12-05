@@ -23,7 +23,7 @@ const make = (cpuCount = 1) =>
     createSimulator({
         ...DEFAULT_CONFIG,
         cpuCount,
-        tasks: [task('1'), task('2', { arrival: 10 })],
+        tasks: [task('1'), task('2', { arrival: 10, duration: 1 })],
     });
 const remove = (taskId: string): EditItem => ({ kind: 'removeTask', taskId });
 const add = (changes: Partial<TaskDefinition> = {}): EditItem => ({
@@ -31,7 +31,7 @@ const add = (changes: Partial<TaskDefinition> = {}): EditItem => ({
     task: {
         color: 'ABCDEF',
         arrival: 20,
-        duration: 2,
+        duration: 1,
         deadline: 4,
         ...changes,
     },

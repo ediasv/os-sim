@@ -107,8 +107,52 @@ export function admitTask(
     return { accepted: after <= ceiling + EPSILON, before, after, ceiling };
 }
 
+/** The parameters of a task set the test judges: the tasks and the system. */
+export interface TestedSystem {
+    readonly tasks: readonly TestedTask[];
+    readonly algorithm: AlgorithmId;
+    readonly cpuCount: number;
+}
+
+/**
+ * Tests an edit of the running set (B.3, DEC-59): `before` is the set in force,
+ * `after` the one the edit would leave. The edit is refused only when it makes
+ * things worse (utilization rises or the ceiling falls) and the result is over
+ * the ceiling, so a set that is already over, such as one built without the
+ * loader, can still be repaired step by step instead of being frozen.
+ */
+export function judgeChange(
+    before: TestedSystem,
+    after: TestedSystem,
+): SchedulabilityVerdict {
+    const was = utilizationOf(before.tasks);
+    const now = utilizationOf(after.tasks);
+    const ceiling = utilizationCeiling(
+        after.algorithm,
+        after.cpuCount,
+        now.terms,
+    );
+    const wasCeiling = utilizationCeiling(
+        before.algorithm,
+        before.cpuCount,
+        was.terms,
+    );
+    const worse =
+        now.value > was.value + EPSILON || ceiling < wasCeiling - EPSILON;
+    return {
+        accepted: !worse || now.value <= ceiling + EPSILON,
+        before: was.value,
+        after: now.value,
+        ceiling,
+    };
+}
+
 function decimal(value: number): string {
     return value.toFixed(3).replace('.', ',');
+}
+
+function systemLabel(algorithm: AlgorithmId, cpuCount: number): string {
+    return `${algorithm}, ${cpuCount} ${cpuCount === 1 ? 'CPU' : 'CPUs'}`;
 }
 
 /** Refusal text shared by the loader and the edit stage, with the numbers of the test. */
@@ -118,5 +162,19 @@ export function schedulabilityRefusalMessage(
     algorithm: AlgorithmId,
     cpuCount: number,
 ): string {
-    return `a tarefa ${taskId} foi recusada no teste de escalonabilidade: utilização antes ${decimal(verdict.before)}; com a tarefa ${decimal(verdict.after)}; teto ${decimal(verdict.ceiling)} (${algorithm}, ${cpuCount} ${cpuCount === 1 ? 'CPU' : 'CPUs'}). O teste é suficiente, não exato.`;
+    return `a tarefa ${taskId} foi recusada no teste de escalonabilidade: utilização antes ${decimal(verdict.before)}; com a tarefa ${decimal(verdict.after)}; teto ${decimal(verdict.ceiling)} (${systemLabel(algorithm, cpuCount)}). O teste é suficiente, não exato.`;
+}
+
+/**
+ * Refusal text of an edit that is not an inclusion (duration, period, CPUs,
+ * algorithm); `change` says what was asked, such as "a alteração da duração da
+ * tarefa 2".
+ */
+export function schedulabilityEditRefusalMessage(
+    change: string,
+    verdict: SchedulabilityVerdict,
+    algorithm: AlgorithmId,
+    cpuCount: number,
+): string {
+    return `${change} foi recusada no teste de escalonabilidade: utilização antes ${decimal(verdict.before)}; depois da alteração ${decimal(verdict.after)}; teto ${decimal(verdict.ceiling)} (${systemLabel(algorithm, cpuCount)}). O teste é suficiente, não exato.`;
 }
