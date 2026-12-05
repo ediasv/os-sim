@@ -188,6 +188,22 @@ export function updateActiveIntervals(state: SimulationState): void {
     for (const tcb of state.tasks) {
         const budget = tcb.server;
         if (budget === null || tcb.definition.serverKind !== 'SS') continue;
+        // An interval that reaches start+period is cut there: what it spent
+        // returns at that tick, and the interval goes on from it (DEC-57).
+        if (
+            budget.activeSince !== null &&
+            state.clock - budget.activeSince >= tcb.definition.period
+        ) {
+            if (budget.activeConsumed > 0) {
+                budget.replenishments.push({
+                    time: budget.activeSince + tcb.definition.period,
+                    amount: budget.activeConsumed,
+                });
+                budget.replenishments.sort((a, b) => a.time - b.time);
+            }
+            budget.activeSince = state.clock;
+            budget.activeConsumed = 0;
+        }
         const wanted =
             budget.periodStart !== null &&
             budget.capacity > 0 &&

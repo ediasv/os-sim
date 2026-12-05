@@ -168,6 +168,30 @@ describe('active interval and replenishment', () => {
         ]);
     });
 
+    it('cuts an interval that reaches start+period: what it spent returns then (DEC-57)', () => {
+        const { sim, snapshot } = simulate('RM', [
+            ['SS1', 0, 4, 3, 3],
+            ['a', 0, 4, 0, 0],
+            KEEP_RUNNING,
+        ]);
+        // Ticks 0-2 spend 3 units, returned at 3; the tick-3 unit starts the
+        // next interval at 3 and comes back at 6.
+        expect(budgetAt(sim, 3)).toMatchObject({
+            capacity: 4,
+            activeSince: 3,
+            activeConsumed: 0,
+        });
+        expect(budgetAt(sim, 4)).toMatchObject({
+            capacity: 3,
+            activeSince: null,
+            replenishments: [{ time: 6, amount: 1 }],
+        });
+        expect(replenished(snapshot)).toEqual([
+            [3, 4],
+            [6, 4],
+        ]);
+    });
+
     it('never raises the capacity above the duration', () => {
         const { sim } = simulate('RM', [
             ['SS1', 0, 2, 5, 5],
