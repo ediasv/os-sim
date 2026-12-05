@@ -2620,6 +2620,52 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
   `ServerState` exigem atualizar quem monta o estado a mao (testes). A figura
   2.17 e conferida em versao dobrada (CSS 5, chegadas 9 e 16, duracoes 2).
 
+### DEC-58: Gantt e inspecao do Projeto B
+
+- Estado: proposta de 2026-12-03. Requisitos: REQ-09, REQ-13 (B.4).
+  Estende DEC-50 (modelo comum) e DEC-08; consome DEC-53 a DEC-56.
+- Decisao: o modelo comum (`buildGanttModel`) passa a conhecer servidores, e
+  tela e SVG desenham o mesmo.
+    1. Linha do servidor, na ordem de ID (DEC-48). Servidor nao tem jobs, entao
+       a linha nao tem trechos proprios: `serverRuns` sao os intervalos em que ao
+       menos uma requisicao sua executa, derivados de `ExecutionSlice.server`
+       (cortes nas fronteiras dos trechos, vizinhos iguais fundidos). Desenho:
+       cor do servidor com hachura a -45 graus (a suspensa e escura a +45), rotulo e
+       dica com as CPUs usadas e as requisicoes atendidas (capacidade global).
+    2. Linha da aperiodica ou esporadica: execucao na cor dela; servida
+       (`server` nao nulo) ganha borda tracejada grossa na cor do texto, e a
+       concorrencia direta fica solida. Rotulo e dica citam o servidor.
+    3. Marcadores na linha do servidor: reposicao (`+`), capacidade esgotada
+       (retangulo vazio) e capacidade descartada (retangulo vazio riscado), esta
+       separada porque `discarded` nao e gasto. Chegada e termino reusam os
+       marcadores existentes.
+    4. As entradas de legenda de servidor so aparecem quando o historico as usa,
+       como as de edicao (DEC-50 item 4); o SVG segue sem teto de tempo.
+    5. Inspecao: tipo da tarefa (periodica, aperiodica, esporadica, servidor
+       BS/PS/DS/SS); do servidor, capacidade atual e maxima, inicio do periodo e
+       proxima reposicao, lidos do estado; da requisicao, quem a atende ou a fila
+       compartilhada (ou "direta" sem servidor); painel do sistema com servidores,
+       fila compartilhada em ordem, U e teto vigentes (`utilizationOf`,
+       `utilizationCeiling`) e o aviso de que o teste e suficiente, nao exato.
+    6. A fila compartilhada na interface e a das requisicoes elegiveis ainda nao
+       presas a servidor, na ordem de `queueOrder` do nucleo (prazo finito, chegada,
+       menor duracao). O nucleo exporta o comparador e a interface o usa, sem
+       copia propria; um teste confere a ordem da fila contra ele.
+    7. Prazo infinito aparece como "sem prazo" em toda a interface; o SVG nao
+       imprime prazos. Periodo de aperiodica ("sem periodo") e de esporadica
+       ("intervalo minimo N") tambem deixam de mostrar o valor interno.
+- Alternativas descartadas: linha do servidor com um job sintetico (violaria
+  DEC-56); uma hachura unica para todos os servidores (perde a cor).
+- Acrescimos de 2026-12-03, depois de DEC-57: a inspecao do SS mostra o
+  intervalo ativo (desde quando e quanto consumiu) e as reposicoes pendentes
+  (instante e quantidade), lidos de `activeSince`, `activeConsumed` e
+  `replenishments`; o servidor tem status proprio na lista de tarefas, lido do
+  orcamento (BS "Servidor de background"; com capacidade, "Servidor com
+  capacidade"; sem, "Servidor sem capacidade"; antes do primeiro periodo,
+  "Aguardando ativacao"), sem regra alem do estado do nucleo; e a projecao de
+  inspecao expoe `kind` e `serverKind`, que os formularios de edicao usam em vez
+  de rederivar o tipo pelo ID e pelo sinal do periodo.
+
 ### DEC-59: Edicao no Projeto B (teste de escalonabilidade e tarefas aperiodica e esporadica)
 
 - Estado: proposta em 2026-12-03 (fatia de edicao do Projeto B; aguarda

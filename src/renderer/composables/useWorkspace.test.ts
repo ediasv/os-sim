@@ -270,6 +270,25 @@ describe('useWorkspace', () => {
         expect(workspace.config.value.tasks[0]?.id).toBe('1');
     });
 
+    it('lists the ignored BS fields and the refused tasks in one readable warning, one per line', async () => {
+        const workspace = await prepared(
+            'RM;5;1\nBS1;00FF00;0;2;0;20\n1;FFFFFF;0;3;4;4\n2;000001;0;2;4;4\n',
+        );
+
+        const notice = workspace.notices.value[0]!;
+        expect(notice.tone).toBe('warning');
+        const lines = notice.message.split('\n');
+        expect(lines.some((l) => /o servidor BS1 é do tipo BS/.test(l))).toBe(
+            true,
+        );
+        expect(
+            lines.some((l) => /a tarefa 2 foi recusada.*não exato/.test(l)),
+        ).toBe(true);
+        // Every line says where it comes from, with no internal code.
+        expect(lines.every((l) => /^Linha \d+, campo /.test(l))).toBe(true);
+        expect(notice.message).not.toMatch(/DEC-\d+|bs-ignored-field/);
+    });
+
     it('a refusal appears as a message and keeps the step; success clears it', async () => {
         const workspace = await prepared();
         workspace.handle('step-forward');
