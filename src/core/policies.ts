@@ -87,18 +87,32 @@ function rankedSelection(
  * RM: smaller period, higher priority. Tasks without a positive period,
  * aperiodic (0) and sporadic (negative, whose period is only a minimum
  * interval), rank as an infinite period: below every periodic task and tied
- * among themselves (DEC-17, DEC-53).
+ * among themselves (DEC-17, DEC-53). A request offered by a server ranks by
+ * the server's period (DEC-56).
  */
 export const rmPolicy: SchedulingPolicy = {
     select: (view) =>
-        rankedSelection(view, ({ task }) =>
-            task.period > 0 ? task.period : Number.POSITIVE_INFINITY,
+        rankedSelection(view, ({ task, server }) =>
+            server !== undefined
+                ? server.period
+                : task.period > 0
+                  ? task.period
+                  : Number.POSITIVE_INFINITY,
         ),
 };
 
-/** EDF: smaller absolute deadline of the job, higher priority. */
+/**
+ * EDF: smaller absolute deadline, higher priority. A request offered by a
+ * server ranks by the absolute deadline of the server's current period, not
+ * by its own (DEC-56).
+ */
 export const edfPolicy: SchedulingPolicy = {
-    select: (view) => rankedSelection(view, ({ job }) => job.absoluteDeadline),
+    select: (view) =>
+        rankedSelection(
+            view,
+            ({ job, server }) =>
+                server?.absoluteDeadline ?? job.absoluteDeadline,
+        ),
 };
 
 /** Policy for each algorithm name accepted in the configuration. */
