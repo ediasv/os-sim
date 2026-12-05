@@ -21,8 +21,8 @@ const TASK_FIELDS = [
     'deadline',
 ] as const satisfies readonly ConfigField[];
 
-/** Optional last task field; kept as text, so it has no core field (A.3.3.5). */
-const EVENTS_LABEL = 'lista_eventos';
+/** Optional last task field, kept as written; only sporadic tasks read it (A.3.3.5, B.1.3). */
+const EVENTS_LABEL = FILE_LABELS.events;
 
 const HEADER_FORMAT = HEADER_FIELDS.map((field) => FILE_LABELS[field]).join(
     ';',
@@ -327,7 +327,11 @@ function parseTask(
     }
     return {
         task: { id, color, arrival, duration, period, deadline, rawEvents },
-        texts: textsOf(TASK_FIELDS, fields),
+        texts: {
+            ...textsOf(TASK_FIELDS, fields),
+            // Absent when empty, so a core issue on it reads as a missing value.
+            ...(rawEvents === '' ? {} : { events: rawEvents }),
+        },
     };
 }
 
