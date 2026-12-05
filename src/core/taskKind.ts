@@ -24,18 +24,20 @@ export function serverKindOf(id: string): ServerKind | null {
 }
 
 /**
- * Classifies a task line. The ID decides servers; otherwise the sign of the
- * period decides. Only an exact negative integer declares a sporadic task; any
- * other non-positive or non-numeric period is reported by the validator, and
- * here it falls to aperiodic so it raises no second, misleading issue.
+ * Classifies a task line. The ID decides servers; otherwise the period decides,
+ * checking that it is an integer first. A period that is not a safe integer
+ * (fraction, Infinity, NaN, out of range) or is 0 is aperiodic, so the
+ * validator reports only the period, not a second issue about the deadline
+ * that a periodic task would add. A positive integer is periodic and a
+ * negative integer is sporadic.
  */
 export function deriveTaskShape(task: TaskInput): TaskShape {
     const serverKind = serverKindOf(task.id);
     if (serverKind !== null) return { kind: 'server', serverKind, events: [] };
-    if (task.period > 0) return { kind: 'periodic', serverKind, events: [] };
-    if (!(Number.isSafeInteger(task.period) && task.period < 0)) {
+    if (!Number.isSafeInteger(task.period) || task.period === 0) {
         return { kind: 'aperiodic', serverKind, events: [] };
     }
+    if (task.period > 0) return { kind: 'periodic', serverKind, events: [] };
     return { kind: 'sporadic', serverKind, events: [] };
 }
 

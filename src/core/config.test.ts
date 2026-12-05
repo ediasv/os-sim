@@ -391,6 +391,12 @@ describe('validateConfig: task types (DEC-53)', () => {
         expect(result.config.tasks[0].kind).toBe('aperiodic');
     });
 
+    it('reports one issue, on the period, for a non-integer period with deadline 0', () => {
+        const issues = issuesOf(line({ period: 2.5, deadline: 0 }));
+        expect(issues).toHaveLength(1);
+        expect(issues[0]).toMatchObject({ field: 'period' });
+    });
+
     describe('deadline', () => {
         it('accepts 0 ("no deadline") for an aperiodic task', () => {
             expect(issuesOf(line({ deadline: 0, period: 0 }))).toEqual([]);
