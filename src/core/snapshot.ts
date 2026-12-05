@@ -13,6 +13,7 @@ import type {
     TaskControlBlock,
     TaskDefinition,
 } from './domain';
+import { firstActivation } from './activation';
 import { DRAW_SEED } from './draw';
 import { freezeCopy } from './helpers/freezeCopy';
 
@@ -41,7 +42,8 @@ export function createInitialState(config: SystemConfig): SimulationState {
 
 /**
  * The only place a new TCB is created: ready, no jobs, first activation at
- * the arrival (initial state and inclusion, DEC-46). `restoreState` only
+ * the arrival, or null for a server (initial state and inclusion, DEC-46,
+ * DEC-53). `restoreState` only
  * rebuilds TCBs from a snapshot, and `editableTask` creates a provisional one
  * to validate an included task before it is applied.
  */
@@ -50,7 +52,7 @@ export function createTcb(definition: TaskDefinition): TaskControlBlock {
         definition,
         status: 'ready',
         jobs: [],
-        nextActivation: definition.arrival,
+        nextActivation: firstActivation(definition),
     };
 }
 

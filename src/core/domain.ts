@@ -87,9 +87,20 @@ export const DEFAULT_TASK_PERIOD = 15;
 /** A periodic task stops after this many jobs so the simulation ends (A.4.4, DEC-09). */
 export const MAX_PERIODIC_JOBS = 10;
 
-/** How many jobs a task generates in total: 10 if periodic, 1 if aperiodic (DEC-09). */
-export function maxJobs(definition: Pick<TaskDefinition, 'period'>): number {
-    return definition.period > 0 ? MAX_PERIODIC_JOBS : 1;
+/**
+ * How many jobs a task generates in total: 10 if periodic, 1 if aperiodic
+ * (DEC-09) and none if a server, whose budget is spent by the requests it
+ * serves (DEC-53).
+ */
+export function maxJobs(definition: Pick<TaskDefinition, 'kind'>): number {
+    switch (definition.kind) {
+        case 'server':
+            return 0;
+        case 'aperiodic':
+            return 1;
+        default:
+            return MAX_PERIODIC_JOBS;
+    }
 }
 
 /** Identifies one job: its task and its activation index (0-based). */

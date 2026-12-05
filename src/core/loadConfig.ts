@@ -1,8 +1,8 @@
 /**
  * Loads configuration text: syntax by the parser, then semantics by the core
  * validator (DEC-19). The semantic rules stay in `validateConfig`; this module
- * places its problems on the file. It no longer changes any task: period 0
- * stays 0 and the task is aperiodic (DEC-53, revokes DEC-29).
+ * places its problems on the file and warns about fields a BS server ignores
+ * (DEC-53).
  */
 import { FILE_LABELS, validateConfig, type ConfigIssue } from './config';
 import type { SystemConfig, TaskId } from './domain';
@@ -14,7 +14,7 @@ import {
     type ConfigSourceLines,
 } from './parser';
 
-/** A task the loader changed; it never blocks loading. None exists today. */
+/** A task the loader changed; it never blocks loading (DEC-53). */
 export type ConfigLoadWarning = ConfigParseIssue & { readonly taskId: TaskId };
 
 export type ConfigLoadResult =
@@ -23,7 +23,7 @@ export type ConfigLoadResult =
           /** Validated copy, as `validateConfig` returns it. */
           readonly config: SystemConfig;
           readonly lines: ConfigSourceLines;
-          /** Always empty for now: the loader changes nothing. */
+          /** Fields the loader ignored, such as a BS server's capacity and period. */
           readonly warnings: readonly ConfigLoadWarning[];
       }
     | {
@@ -38,7 +38,7 @@ export type ConfigLoadResult =
  * syntax issue: the core names other tasks by position ("1ª tarefa"), so a
  * dropped line would shift those ordinals and hide conflicts with it (DEC-19).
  * Period 0 stays 0 (aperiodic, DEC-53); the validator derives each task's
- * type.
+ * type, and a BS server's capacity and period are kept but warned as ignored.
  */
 export function loadConfig(text: string): ConfigLoadResult {
     const analysis = analyzeConfig(text);
@@ -51,7 +51,7 @@ export function loadConfig(text: string): ConfigLoadResult {
             ok: true,
             config: validation.config,
             lines: draft.lines,
-            warnings: [],
+            warnings: ignoredFieldWarnings(validation.config, draft),
         };
     }
     return {
@@ -59,6 +59,33 @@ export function loadConfig(text: string): ConfigLoadResult {
         issues: validation.issues.map((issue) => placeOnFile(issue, draft)),
         warnings: [],
     };
+}
+
+/**
+ * One warning per field a BS server ignores (B.2, DEC-53): it has no capacity
+ * or period of its own, yet the line must still carry valid values.
+ */
+function ignoredFieldWarnings(
+    config: SystemConfig,
+    draft: ConfigDraft,
+): ConfigLoadWarning[] {
+    return config.tasks.flatMap((task, taskIndex) => {
+        if (task.serverKind !== 'BS') return [];
+        const line = draft.lines.tasks[taskIndex];
+        return (['duration', 'period'] as const).map((key) => {
+            const field = FILE_LABELS[key];
+            const value = draft.taskTexts[taskIndex][key] ?? null;
+            return {
+                line,
+                field,
+                value,
+                valueKind: value === null ? 'missing' : 'received',
+                origin: 'bs-ignored-field',
+                taskId: task.id,
+                message: `Linha ${line}, campo ${field}${value === null ? '' : ` (valor ${value})`}: o servidor ${task.id} é do tipo BS, que não tem capacidade nem período próprios; o campo é ignorado.`,
+            } satisfies ConfigLoadWarning;
+        });
+    });
 }
 
 /**
