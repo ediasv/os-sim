@@ -341,8 +341,8 @@ capitulo 2.8.1 (apoio). O SS segue DEC-57.
   roda ate o fim sem inconsistencia, com as requisicoes atendidas por `sS1` e
   `Ps02`; duas aperiodicas de duracao 3 chegando juntas a um SS de capacidade
   5 em 2 CPUs gastam a capacidade em paralelo e a pendente termina na
-  reposicao; retroceder e avancar reproduz o mesmo resultado (REQ-04).
-  Verificacao:
+  reposicao; retroceder e
+  avancar reproduz o mesmo resultado (REQ-04). Verificacao:
   `src/core/servers.simulation.test.ts`, `src/core/servers.sporadic.test.ts`,
   `src/core/servers.figures.test.ts`,
   `src/core/simulator.servers.edit.test.ts`, `src/core/consistency.test.ts` e

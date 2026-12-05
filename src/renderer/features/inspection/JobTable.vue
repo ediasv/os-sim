@@ -1,11 +1,26 @@
 <script setup lang="ts">
-import type { CurrentInspectionJob, InspectionJob, JobRef } from './inspection';
+import { computed } from 'vue';
+import type { TaskKind } from '../../../core/domain';
+import { formatDeadline } from '../../snapshotQueries';
+import {
+    describeService,
+    type CurrentInspectionJob,
+    type InspectionJob,
+    type JobRef,
+} from './inspection';
 
-defineProps<{
+const props = defineProps<{
     jobs: readonly InspectionJob[];
     selectedJobRef: JobRef | null;
     inspectedTick: number;
+    /** Kind of the task whose jobs are listed; only requests show who serves them. */
+    kind?: TaskKind;
+    hasServers?: boolean;
 }>();
+
+const isRequest = computed(
+    () => props.kind === 'aperiodic' || props.kind === 'sporadic',
+);
 
 const emit = defineEmits<{ select: [job: JobRef] }>();
 
@@ -62,6 +77,7 @@ function eligibilityLabel(job: CurrentInspectionJob): string {
                         <th scope="col">Estado</th>
                         <th scope="col">Elegibilidade</th>
                         <th scope="col">Prazo perdido</th>
+                        <th v-if="isRequest" scope="col">Atendida por</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -84,7 +100,7 @@ function eligibilityLabel(job: CurrentInspectionJob): string {
                     >
                         <th scope="row">#{{ job.ref.index + 1 }}</th>
                         <td>{{ job.activation }}</td>
-                        <td>{{ job.absoluteDeadline }}</td>
+                        <td>{{ formatDeadline(job.absoluteDeadline) }}</td>
                         <td>
                             <span v-if="job.availability === 'current'">
                                 {{ job.duration }}
@@ -119,6 +135,18 @@ function eligibilityLabel(job: CurrentInspectionJob): string {
                                 {{ job.deadlineMissed ? 'Sim' : 'Não' }}
                             </span>
                             <span v-else>Não</span>
+                        </td>
+                        <td v-if="isRequest">
+                            <span v-if="job.availability === 'current'">
+                                {{
+                                    describeService(
+                                        job,
+                                        kind!,
+                                        hasServers ?? false,
+                                    )
+                                }}
+                            </span>
+                            <span v-else>—</span>
                         </td>
                     </tr>
                 </tbody>

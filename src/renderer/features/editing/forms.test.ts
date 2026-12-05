@@ -154,7 +154,11 @@ describe('taskForm by task type', () => {
     const typed = (id: string, period: number) =>
         taskForm({
             ...tasks()[0],
-            definition: { ...tasks()[0].definition, id, period },
+            definition: withDerivedShape({
+                ...tasks()[0].definition,
+                id,
+                period,
+            }),
         });
 
     it('keeps the period of a periodic task editable', () => {

@@ -1,5 +1,4 @@
 import type { AlgorithmId, TaskStatus } from '../../../core/domain';
-import { serverKindOf } from '../../../core/taskKind';
 import type { InspectionTask } from '../inspection/inspection';
 import type {
     AddTaskDraft,
@@ -44,21 +43,6 @@ const ARRIVAL_LOCKED =
     'O ingresso não pode ser alterado pois a tarefa já ingressou.';
 const CONCLUDED_LOCKED = 'Tarefa concluída: só a cor pode ser alterada.';
 
-/** The sign of the period is the task's type, which the running simulation keeps. */
-/**
- * Type of the task as the core derives it (DEC-53): the ID decides servers,
- * otherwise the sign of the period. The inspection projection does not carry
- * the type, so it is read from the same two facts here.
- */
-function typeOf(definition: {
-    readonly id: string;
-    readonly period: number;
-}): 'server' | 'periodic' | 'aperiodic' | 'sporadic' {
-    if (serverKindOf(definition.id) !== null) return 'server';
-    if (definition.period > 0) return 'periodic';
-    return definition.period < 0 ? 'sporadic' : 'aperiodic';
-}
-
 const PERIOD_LOCKED = (kind: string): string =>
     kind === 'server'
         ? 'Servidor: o período não pode ser alterado durante a simulação (altere o arquivo e recarregue).'
@@ -81,7 +65,9 @@ export function taskForm(task: InspectionTask): FormSpec {
         ? { disabled: true, disabledReason: CONCLUDED_LOCKED }
         : {};
 
-    const type = typeOf(definition);
+    // The type comes from the inspection projection, which carries what the
+    // core derived (DEC-53); the form does not rederive it from ID or period.
+    const type = definition.kind;
     const periodic = type === 'periodic';
     const periodHint = periodic
         ? 'Ticks entre ativações (≥ 1). Muda a prioridade no RM já neste tick.' +
