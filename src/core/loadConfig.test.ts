@@ -721,6 +721,45 @@ describe('schedulability test on load (DEC-54)', () => {
         expect(result.warnings).toEqual([]);
     });
 
+    it('does not exempt a sporadic task for a server that the test refuses', () => {
+        // PS1 (U 0,9 with P1) is refused, so S1 must be counted: 0,5 + 0,4 > 0,828.
+        const result = loaded(
+            'RM;5;1\n1;000001;0;5;10;10\nS1;000003;0;4;-10;10;0,20\nPS1;000002;0;4;10;10',
+        );
+        expect(result.config.tasks.map((t) => t.id)).toEqual(['1']);
+        expect(result.warnings.map((w) => w.taskId)).toEqual(['S1', 'PS1']);
+    });
+
+    it.each([
+        [
+            'before',
+            'RM;5;1\n1;000001;0;5;10;10\nPS1;000002;0;4;10;10\nS1;000003;0;4;-10;10;0,20',
+        ],
+        [
+            'after',
+            'RM;5;1\n1;000001;0;5;10;10\nS1;000003;0;4;-10;10;0,20\nPS1;000002;0;4;10;10',
+        ],
+    ])(
+        'gives the same verdict to a sporadic task with the server listed %s it',
+        (_position, text) => {
+            const result = loaded(text);
+            expect(result.config.tasks.map((t) => t.id)).toEqual(['1']);
+            expect(result.warnings.map((w) => w.taskId)).toEqual(
+                expect.arrayContaining(['S1', 'PS1']),
+            );
+        },
+    );
+
+    it('ends with a valid verdict when the optimistic pass exempts a sporadic without a server', () => {
+        // Pass with the exemption: S1 and 1 are accepted, SS1 is refused, so no
+        // server is in the set. Counting S1 (0,35) then refuses 1 and accepts SS1.
+        const result = loaded(
+            'RM;20;1\nS1;000003;0;7;-20;20;0,20\n1;000001;0;10;20;20\nSS1;000002;0;8;20;20',
+        );
+        expect(result.config.tasks.map((t) => t.id)).toEqual(['S1', 'SS1']);
+        expect(result.warnings.map((w) => w.taskId)).toEqual(['1']);
+    });
+
     it('does not reload a refused task into the line map', () => {
         const result = loaded('EDF;5;1\n1;000001;0;3;2;2\n2;000002;0;1;4;4');
         expect(result.config.tasks.map((t) => t.id)).toEqual(['2']);
