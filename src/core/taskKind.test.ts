@@ -68,6 +68,13 @@ describe('deriveTaskShape', () => {
         expect(deriveTaskShape(line('x', -2.5)).kind).toBe('aperiodic');
         expect(deriveTaskShape(line('x', Number.NaN)).kind).toBe('aperiodic');
     });
+
+    it.each([2.5, Number.POSITIVE_INFINITY, 1e300, Number.NaN, -0])(
+        'is aperiodic, not periodic, for the non-integer or zero period %s',
+        (period) => {
+            expect(deriveTaskShape(line('x', period)).kind).toBe('aperiodic');
+        },
+    );
 });
 
 describe('withDerivedShape', () => {

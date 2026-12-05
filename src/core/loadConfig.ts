@@ -1,16 +1,11 @@
 /**
  * Loads configuration text: syntax by the parser, then semantics by the core
  * validator (DEC-19). The semantic rules stay in `validateConfig`; this module
- * places its problems on the file and applies one Project A rule before it:
- * a missing or zero period becomes the default period, with a warning (DEC-29).
+ * places its problems on the file. It no longer changes any task: period 0
+ * stays 0 and the task is aperiodic (DEC-53, revokes DEC-29).
  */
-import {
-    FILE_LABELS,
-    validateConfig,
-    type ConfigInput,
-    type ConfigIssue,
-} from './config';
-import { DEFAULT_TASK_PERIOD, type SystemConfig, type TaskId } from './domain';
+import { FILE_LABELS, validateConfig, type ConfigIssue } from './config';
+import type { SystemConfig, TaskId } from './domain';
 import {
     analyzeConfig,
     type ConfigDiagnosticValueKind,
@@ -19,7 +14,7 @@ import {
     type ConfigSourceLines,
 } from './parser';
 
-/** A task the loader changed; it never blocks loading (DEC-29). */
+/** A task the loader changed; it never blocks loading. None exists today. */
 export type ConfigLoadWarning = ConfigParseIssue & { readonly taskId: TaskId };
 
 export type ConfigLoadResult =
@@ -28,13 +23,13 @@ export type ConfigLoadResult =
           /** Validated copy, as `validateConfig` returns it. */
           readonly config: SystemConfig;
           readonly lines: ConfigSourceLines;
-          /** One per task that received the default period, in file order. */
+          /** Always empty for now: the loader changes nothing. */
           readonly warnings: readonly ConfigLoadWarning[];
       }
     | {
           readonly ok: false;
           readonly issues: readonly ConfigParseIssue[];
-          /** Warnings produced before core validation rejected the config. */
+          /** Always empty: warnings exist only for a configuration that loads. */
           readonly warnings: readonly ConfigLoadWarning[];
       };
 
@@ -42,60 +37,28 @@ export type ConfigLoadResult =
  * Parses and validates the text. The core sees the file only when it has no
  * syntax issue: the core names other tasks by position ("1ª tarefa"), so a
  * dropped line would shift those ordinals and hide conflicts with it (DEC-19).
- * The default period is applied before validation, so the core checks the
- * task as it will run, including its last deadline.
+ * Period 0 stays 0 (aperiodic, DEC-53); the validator derives each task's
+ * type.
  */
 export function loadConfig(text: string): ConfigLoadResult {
     const analysis = analyzeConfig(text);
     if (!analysis.ok) return { ...analysis, warnings: [] };
 
     const { draft } = analysis;
-    const { config, warnings } = applyDefaultPeriod(draft);
-    const validation = validateConfig(config);
+    const validation = validateConfig(draft.config);
     if (validation.ok) {
         return {
             ok: true,
             config: validation.config,
             lines: draft.lines,
-            warnings,
+            warnings: [],
         };
     }
     return {
         ok: false,
         issues: validation.issues.map((issue) => placeOnFile(issue, draft)),
-        warnings,
+        warnings: [],
     };
-}
-
-/**
- * Gives every task with period 0 (empty field or a zero as written) the
- * default period and one warning (DEC-29). Task order is kept, so the draft's
- * lines and texts still describe the returned tasks. The draft is not mutated.
- */
-function applyDefaultPeriod(draft: ConfigDraft): {
-    config: ConfigInput;
-    warnings: ConfigLoadWarning[];
-} {
-    const warnings: ConfigLoadWarning[] = [];
-    const tasks = draft.config.tasks.map((task, taskIndex) => {
-        if (task.period !== 0) return task;
-
-        const line = draft.lines.tasks[taskIndex];
-        const field = FILE_LABELS.period;
-        const value = draft.taskTexts[taskIndex].period || null;
-        const received = value === null ? '' : ` (valor ${value})`;
-        warnings.push({
-            line,
-            field,
-            value,
-            valueKind: value === null ? 'missing' : 'received',
-            origin: 'default-period',
-            taskId: task.id,
-            message: `Linha ${line}, campo ${field}${received}: toda tarefa precisa de período maior que zero; a tarefa ${task.id} usará o período padrão de ${DEFAULT_TASK_PERIOD} ticks.`,
-        });
-        return { ...task, period: DEFAULT_TASK_PERIOD };
-    });
-    return { config: { ...draft.config, tasks }, warnings };
 }
 
 /**

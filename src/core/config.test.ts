@@ -379,3 +379,42 @@ describe('validateConfig: derived task type (DEC-53)', () => {
         });
     });
 });
+
+describe('validateConfig: task types (DEC-53)', () => {
+    const line = (overrides: Partial<TaskDefinition>) =>
+        config({ tasks: [task(overrides)] });
+
+    it('ignores a stale kind in the input and derives it again', () => {
+        const stale = { ...task(), period: 0 };
+        const result = validateConfig(config({ tasks: [stale] }));
+        if (!result.ok) throw new Error('expected a valid config');
+        expect(result.config.tasks[0].kind).toBe('aperiodic');
+    });
+
+    it('reports one issue, on the period, for a non-integer period with deadline 0', () => {
+        const issues = issuesOf(line({ period: 2.5, deadline: 0 }));
+        expect(issues).toHaveLength(1);
+        expect(issues[0]).toMatchObject({ field: 'period' });
+    });
+
+    describe('deadline', () => {
+        it('accepts 0 ("no deadline") for an aperiodic task', () => {
+            expect(issuesOf(line({ deadline: 0, period: 0 }))).toEqual([]);
+        });
+
+        it.each([
+            ['periodic', { period: 5 }],
+            ['server', { id: 'SS1', period: 5 }],
+        ])('still refuses deadline 0 for a %s task', (_name, overrides) => {
+            const issues = issuesOf(line({ deadline: 0, ...overrides }));
+            expect(issues).toHaveLength(1);
+            expect(issues[0]).toMatchObject({ field: 'deadline' });
+            expect(issues[0].message).toContain('maior ou igual a 1');
+        });
+
+        it('refuses a negative deadline for an aperiodic task', () => {
+            const issues = issuesOf(line({ period: 0, deadline: -1 }));
+            expect(issues[0].message).toContain('maior ou igual a 0');
+        });
+    });
+});

@@ -40,7 +40,12 @@ export function activateTask(
             taskId: definition.id,
             index: tcb.jobs.length,
             activation,
-            absoluteDeadline: activation + definition.deadline,
+            // Deadline 0 means "no deadline" (DEC-53): an infinite deadline
+            // never counts as missed and sorts after every finite one in EDF.
+            absoluteDeadline:
+                definition.deadline === 0
+                    ? Number.POSITIVE_INFINITY
+                    : activation + definition.deadline,
             duration: definition.duration,
             executed: 0,
             state: 'ready',
@@ -61,8 +66,9 @@ export function activateTask(
 }
 
 /**
- * The next activation after the period of a task changes (DEC-37). Periods are
- * at least 1 in Projeto A (DEC-29), so there is no aperiodic case. Before the
+ * The next activation after the period of a periodic task changes (DEC-37).
+ * Only periodic tasks reach it: the edit stage refuses a period that would
+ * change the task's type (DEC-53). Before the
  * first activation the calendar still starts at the arrival of the definition;
  * afterwards it continues one new period after the last activation, but never
  * in the past: an overdue value becomes `clock`, so the task gets one

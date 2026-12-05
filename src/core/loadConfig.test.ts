@@ -117,8 +117,8 @@ describe('loadConfig', () => {
             'O campo periodo deve ser um número inteiro maior ou igual a 0; valor recebido: -2.',
         ],
         [
-            'a deadline below 1',
-            'RM;5;1\n1;FFFFFF;0;1;0;0',
+            'a deadline below 1 on a periodic task',
+            'RM;5;1\n1;FFFFFF;0;1;5;0',
             { line: 2, field: 'prazo', value: '0' },
             'O campo prazo deve ser um número inteiro maior ou igual a 1; valor recebido: 0.',
         ],
@@ -150,9 +150,9 @@ describe('loadConfig', () => {
             'ingresso + 9 × periodo + prazo',
         ],
         [
-            'a default-period',
+            'an aperiodic',
             'RM;5;1\n1;FFFFFF;9007199254740990;1;0;5',
-            'ingresso + 9 × periodo + prazo',
+            'ingresso + prazo',
         ],
     ])(
         'shows no single received value for %s last deadline beyond the exact range',
@@ -191,7 +191,7 @@ describe('loadConfig', () => {
                 '',
                 '1;FFFFFF;0;0;0;1',
                 '2;FFFFFF;-1;1;0;1',
-                '1;000000;0;1;0;0',
+                '1;000000;0;1;5;0',
             ].join('\n'),
         );
 
@@ -337,7 +337,7 @@ describe('loadConfig', () => {
         expect(empty.ok && zero.ok).toBe(true);
         if (!empty.ok || !zero.ok) return;
         expect(empty.config).toEqual(zero.config);
-        expect(empty.config.tasks[0].period).toBe(15);
+        expect(empty.config.tasks[0].period).toBe(0);
     });
 
     it('keeps a long event list exactly as written', () => {
@@ -397,7 +397,8 @@ describe('loadConfig: integer rule in every numeric field (DEC-10)', () => {
         ingresso: 0,
         duracao: 1,
         periodo: 0,
-        prazo: 1,
+        // The templates below use an aperiodic task, where 0 means no deadline.
+        prazo: 0,
     } as const;
     const fields = Object.keys(at) as (keyof typeof at)[];
     const lineOf = (field: keyof typeof at) =>
@@ -459,7 +460,7 @@ describe('loadConfig: many tasks', () => {
         const rows = Array.from(
             { length: count },
             (_, i) =>
-                `${i + 1};${(i + 1).toString(16).padStart(6, '0')};${i % 7};1;${10 + i};${10 + i}`,
+                `${i + 1};${(i + 1).toString(16).padStart(6, '0')};${i % 7};1;${1000 + i};${1000 + i}`,
         );
         const result = loadConfig(['RM;1;4', ...rows].join('\n'));
 
@@ -476,41 +477,22 @@ describe('loadConfig: many tasks', () => {
     });
 });
 
-describe('default period (DEC-29)', () => {
+describe('period 0 is aperiodic (DEC-53)', () => {
     function loaded(text: string) {
         const result = loadConfig(text);
         if (!result.ok) throw new Error('expected a valid file');
         return result;
     }
 
-    it('loads a missing and a zero period as the default period, with one warning each', () => {
+    it('keeps a missing or zero period as 0, aperiodic, with no warning', () => {
         const result = loaded('RM;5;1\n1;F0E0D0;0;5;;10\n\n2;0A0B0C;0;2;0;8');
 
-        expect(result.config.tasks.map((task) => task.period)).toEqual([
-            15, 15,
+        expect(result.config.tasks.map((task) => task.period)).toEqual([0, 0]);
+        expect(result.config.tasks.map((task) => task.kind)).toEqual([
+            'aperiodic',
+            'aperiodic',
         ]);
-        expect(result.warnings).toEqual([
-            {
-                line: 2,
-                field: 'periodo',
-                value: null,
-                valueKind: 'missing',
-                origin: 'default-period',
-                taskId: '1',
-                message:
-                    'Linha 2, campo periodo: toda tarefa precisa de período maior que zero; a tarefa 1 usará o período padrão de 15 ticks.',
-            },
-            {
-                line: 4,
-                field: 'periodo',
-                value: '0',
-                valueKind: 'received',
-                origin: 'default-period',
-                taskId: '2',
-                message:
-                    'Linha 4, campo periodo (valor 0): toda tarefa precisa de período maior que zero; a tarefa 2 usará o período padrão de 15 ticks.',
-            },
-        ]);
+        expect(result.warnings).toEqual([]);
     });
 
     it('returns no warnings when every period is positive', () => {
@@ -520,72 +502,36 @@ describe('default period (DEC-29)', () => {
         expect(result.config.tasks[0].period).toBe(10);
     });
 
-    it('simulates a converted task as a task of period 15', () => {
-        const jobsOf = (text: string) => {
-            const sim = createSimulator(loaded(text).config);
-            sim.runAll();
-            return sim.getLatestSnapshot().tasks[0].jobs;
-        };
-        const converted = jobsOf('RM;5;1\n1;F0E0D0;0;2;0;3');
+    it('simulates an aperiodic task as a single job at its arrival', () => {
+        const sim = createSimulator(loaded('RM;5;1\n1;F0E0D0;3;2;0;4').config);
+        sim.runAll();
+        const jobs = sim.getLatestSnapshot().tasks[0].jobs;
 
-        expect(converted).toEqual(jobsOf('RM;5;1\n1;F0E0D0;0;2;15;3'));
-        expect(converted.map((job) => job.activation)).toEqual(
-            Array.from({ length: 10 }, (_, i) => i * 15),
-        );
+        expect(jobs.map((job) => job.activation)).toEqual([3]);
     });
 
-    it('still reports another invalid field of a converted task, without warnings', () => {
-        const result = loadConfig('RM;5;1\n1;F0E0D0;0;0;0;10');
-
-        expect(result.ok).toBe(false);
-        expect(result).toHaveProperty('warnings');
-        if (!result.ok) {
-            expect(result.warnings[0]).toMatchObject({
-                value: '0',
-                valueKind: 'received',
-                origin: 'default-period',
-            });
-        }
+    it('reports another invalid field of an aperiodic task alone', () => {
         expect(issuesOf('RM;5;1\n1;F0E0D0;0;0;0;10').map(where)).toEqual([
             { line: 2, field: 'duracao', value: '0' },
         ]);
     });
 
-    it('validates the derived deadline with the default period', () => {
+    it('validates the last deadline of an aperiodic task from its arrival', () => {
         const arrival = Number.MAX_SAFE_INTEGER - 100;
-        const unconverted = {
-            algorithm: 'RM',
-            quantum: 5,
-            cpuCount: 1,
-            tasks: [
-                {
-                    id: '1',
-                    color: 'F0E0D0',
-                    arrival,
-                    duration: 1,
-                    period: 0,
-                    deadline: 10,
-                    rawEvents: '',
-                },
-            ],
-        };
-        // Control: with period 0 the same task fits the integer limit.
-        expect(validateConfig(unconverted).ok).toBe(true);
 
-        const issues = issuesOf(`RM;5;1\n1;F0E0D0;${arrival};1;0;10`);
-
-        expect(issues.map(where)).toEqual([
-            { line: 2, field: 'prazo', value: null },
-        ]);
-        expect(issues[0].message).toContain('ingresso + 9 × periodo + prazo');
+        expect(loadConfig(`RM;5;1\n1;F0E0D0;${arrival};1;0;10`).ok).toBe(true);
+        expect(
+            issuesOf(`RM;5;1\n1;F0E0D0;${arrival};1;0;1000`).map(where),
+        ).toEqual([{ line: 2, field: 'prazo', value: null }]);
     });
 
-    it.each(['-0', '+0', '0.0'])('converts a period written as %s', (text) => {
-        const result = loaded(`RM;5;1\n1;F0E0D0;0;5;${text};10`);
+    it.each(['-0', '+0', '0.0'])(
+        'reads a period written as %s as 0',
+        (text) => {
+            const result = loaded(`RM;5;1\n1;F0E0D0;0;5;${text};10`);
 
-        expect(result.config.tasks[0].period).toBe(15);
-        expect(result.warnings).toHaveLength(1);
-        expect(result.warnings[0].value).toBe(text);
-        expect(result.warnings[0].message).toContain(`(valor ${text})`);
-    });
+            expect(result.config.tasks[0].period).toBe(0);
+            expect(result.warnings).toEqual([]);
+        },
+    );
 });
