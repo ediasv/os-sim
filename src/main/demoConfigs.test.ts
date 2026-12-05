@@ -85,7 +85,7 @@ describe('demoConfigs: the directory', () => {
             '03-rm-figura-2-6.txt',
             '04-multi-cpu-desliga-religa.txt',
             '05-preempcao-quantum-sorteio.txt',
-            '06-aperiodica-periodo-padrao.txt',
+            '06-aperiodica-periodo-zero.txt',
             '07-sobrecarga-prazo-perdido.txt',
             '08-simulacao-longa.txt',
             '09-erros-diagnosticos.txt',
@@ -99,6 +99,7 @@ describe('demoConfigs: the directory', () => {
         '03-rm-figura-2-6.txt',
         '04-multi-cpu-desliga-religa.txt',
         '05-preempcao-quantum-sorteio.txt',
+        '06-aperiodica-periodo-zero.txt',
         '07-sobrecarga-prazo-perdido.txt',
         '08-simulacao-longa.txt',
     ])('loads %s without warnings', (name) => {
@@ -263,66 +264,49 @@ describe('05: preemption, quantum expiry and a tie settled by the draw', () => {
     });
 });
 
-describe('06: aperiodic tasks receive the default period (DEC-29)', () => {
-    it('warns once per converted task, with line, field and value', () => {
-        const result = load('06-aperiodica-periodo-padrao.txt');
+describe('06: period 0 is aperiodic and runs below the periodic task (DEC-53)', () => {
+    it('loads tasks 1 and 2 as aperiodic, with no warning', () => {
+        const result = load('06-aperiodica-periodo-zero.txt');
 
         expect(result.config.tasks.map((task) => task.period)).toEqual([
-            15, 15, 8,
+            0, 0, 8,
         ]);
-        expect(result.warnings).toEqual([
-            {
-                line: 2,
-                field: 'periodo',
-                value: null,
-                valueKind: 'missing',
-                origin: 'default-period',
-                taskId: '1',
-                message:
-                    'Linha 2, campo periodo: toda tarefa precisa de período maior que zero; a tarefa 1 usará o período padrão de 15 ticks.',
-            },
-            {
-                line: 3,
-                field: 'periodo',
-                value: '0',
-                valueKind: 'received',
-                origin: 'default-period',
-                taskId: '2',
-                message:
-                    'Linha 3, campo periodo (valor 0): toda tarefa precisa de período maior que zero; a tarefa 2 usará o período padrão de 15 ticks.',
-            },
+        expect(result.config.tasks.map((task) => task.kind)).toEqual([
+            'aperiodic',
+            'aperiodic',
+            'periodic',
         ]);
+        expect(result.warnings).toEqual([]);
     });
 
-    it('runs the converted tasks as periodic ones, reactivating at 15 and 17', () => {
-        const s = run('06-aperiodica-periodo-padrao.txt', 21);
+    it('activates the aperiodic tasks once and runs them in the idle time of task 3', () => {
+        const s = run('06-aperiodica-periodo-zero.txt', 21);
 
         expect(of(s, 'activation')).toEqual([
             act(0, '1', 0),
             act(0, '3', 0),
             act(2, '2', 0),
             act(8, '3', 1),
-            act(15, '1', 1),
             act(16, '3', 2),
-            act(17, '2', 1),
         ]);
-        // At t=2, tasks 1 and 2 tie on RM priority and on deadline 12; the
-        // earlier activation picks task 1, so no draw happens (DEC-16).
+        // At t=2, tasks 1 and 2 tie on RM priority (both aperiodic) and on
+        // deadline 12; the earlier activation picks task 1, so no draw
+        // happens (DEC-16). Task 3 preempts task 2 at t=8 (DEC-17).
         expect(s.executions).toEqual([
             slice(1, ref('3', 0), 0, 2),
             slice(1, ref('1', 0), 2, 6),
             slice(1, ref('2', 0), 6, 8),
             slice(1, ref('3', 1), 8, 10),
             slice(1, ref('2', 0), 10, 11),
-            slice(1, ref('1', 1), 15, 16),
             slice(1, ref('3', 2), 16, 18),
-            slice(1, ref('1', 1), 18, 21),
         ]);
         expect(of(s, 'tie-break')).toEqual([]);
         expect(of(s, 'deadline-miss')).toEqual([]);
-        expect(summarizeCpuOff(s)[0].intervals).toEqual([
-            { start: 11, end: 15 },
-        ]);
+        expect(of(s, 'completion')).toContainEqual(done(11, '2', 0));
+        expect(summarizeCpuOff(s)[0].intervals[0]).toEqual({
+            start: 11,
+            end: 16,
+        });
     });
 });
 

@@ -87,7 +87,11 @@ export type FileFieldLabel = (typeof FILE_LABELS)[ConfigField];
 /** Six hex digits without `#`, the format given by the assignment (A.3.3). */
 const COLOR_PATTERN = /^[0-9A-F]{6}$/i;
 
-/** Lower bound of each integer field; no field has an upper bound (DEC-05, DEC-10). */
+/**
+ * Lower bound of each integer field; no field has an upper bound (DEC-05,
+ * DEC-10). The deadline's bound of 1 drops to 0 for aperiodic tasks, where 0
+ * means "no deadline" (DEC-53).
+ */
 const MINIMUMS = {
     quantum: 1,
     cpuCount: 1,
@@ -123,11 +127,19 @@ export function validateConfig(input: ConfigInput): ConfigResult {
     const firstIndexByColor = new Map<string, number>();
 
     input.tasks.forEach((task, taskIndex) => {
-        const fieldsValid = (
-            ['arrival', 'duration', 'period', 'deadline'] as const
-        )
-            .map((field) => checkInteger(issues, field, task[field], taskIndex))
-            .every(Boolean);
+        const shape = deriveTaskShape(task);
+        const fieldsValid = [
+            checkInteger(issues, 'arrival', task.arrival, taskIndex),
+            checkInteger(issues, 'duration', task.duration, taskIndex),
+            checkInteger(issues, 'period', task.period, taskIndex),
+            checkInteger(
+                issues,
+                'deadline',
+                task.deadline,
+                taskIndex,
+                shape.kind === 'aperiodic' ? 0 : MINIMUMS.deadline,
+            ),
+        ].every(Boolean);
 
         const idValid = checkTaskId(issues, firstIndexById, input, taskIndex);
 
@@ -246,8 +258,8 @@ function checkInteger(
     field: keyof typeof MINIMUMS,
     value: number,
     taskIndex?: number,
+    minimum: number = MINIMUMS[field],
 ): boolean {
-    const minimum = MINIMUMS[field];
     if (Number.isSafeInteger(value) && value >= minimum) {
         return true;
     }

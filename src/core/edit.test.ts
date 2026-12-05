@@ -10,11 +10,12 @@ import {
 } from './edit';
 import { EditRefusal, SimulationRefusal } from './refusal';
 import { createInitialState } from './snapshot';
+import { withDerivedShape } from './taskKind';
 
 const config: SystemConfig = validateConfigOrThrow({
     ...DEFAULT_CONFIG,
     tasks: [
-        {
+        withDerivedShape({
             id: '1',
             color: 'F0E0D0',
             arrival: 0,
@@ -22,7 +23,7 @@ const config: SystemConfig = validateConfigOrThrow({
             period: 5,
             deadline: 5,
             rawEvents: '',
-        },
+        }),
     ],
 });
 
@@ -732,7 +733,7 @@ describe('task duration and deadline edit', () => {
     const fixture = (task: Partial<(typeof config.tasks)[number]> = {}) => {
         const state = createInitialState({
             ...config,
-            tasks: [{ ...config.tasks[0], ...task }],
+            tasks: [withDerivedShape({ ...config.tasks[0], ...task })],
         });
         return { state, baseline: state, hasPolicy: both };
     };
@@ -954,7 +955,9 @@ describe('task arrival edit', () => {
     const fixture = (task: Partial<(typeof config.tasks)[number]> = {}) => {
         const state = createInitialState({
             ...config,
-            tasks: [{ ...config.tasks[0], arrival: 5, ...task }],
+            tasks: [
+                withDerivedShape({ ...config.tasks[0], arrival: 5, ...task }),
+            ],
         });
         return { state, baseline: state, hasPolicy: both };
     };
@@ -1204,7 +1207,7 @@ describe('task period edit', () => {
     const fixture = (task: Partial<(typeof config.tasks)[number]> = {}) => {
         const state = createInitialState({
             ...config,
-            tasks: [{ ...config.tasks[0], ...task }],
+            tasks: [withDerivedShape({ ...config.tasks[0], ...task })],
         });
         return { state, baseline: state, hasPolicy: both };
     };

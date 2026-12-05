@@ -36,7 +36,11 @@ export interface TaskDefinition {
     readonly duration: number;
     /** Ticks between activations; 0 means aperiodic, activated once at arrival (DEC-09). */
     readonly period: number;
-    /** Relative deadline, counted from each activation (REQ-08). */
+    /**
+     * Relative deadline, counted from each activation (REQ-08). 0 is accepted
+     * only for aperiodic and sporadic tasks and means "no deadline": their
+     * jobs get an infinite absolute deadline (DEC-53).
+     */
     readonly deadline: number;
     /** Event list kept as written; Project A stores it and never runs it (A.3.3.5). */
     readonly rawEvents: string;
@@ -74,9 +78,9 @@ export const DEFAULT_CONFIG: SystemConfig = Object.freeze({
 });
 
 /**
- * Period given to a task loaded with a missing or zero period in Project A
- * (DEC-29). Applied only at the loading boundary: the core still accepts 0 as
- * aperiodic (DEC-09, DEC-17), which Project B keeps.
+ * Period suggested for a task created on the screen or by an edit without one
+ * (DEC-29). The file loader no longer applies it: period 0 stays 0 and the task
+ * is aperiodic (DEC-53).
  */
 export const DEFAULT_TASK_PERIOD = 15;
 
@@ -112,7 +116,10 @@ export type JobState =
 export interface Job extends JobRef {
     /** Tick at which this job was activated. */
     activation: number;
-    /** activation + relative deadline; waiting or suspension never pauses it (REQ-08). */
+    /**
+     * activation + relative deadline; waiting or suspension never pauses it
+     * (REQ-08). `Infinity` when the task has no deadline (deadline 0, DEC-53).
+     */
     absoluteDeadline: number;
     /** Ticks this job needs, copied from the definition at activation (DEC-37). */
     duration: number;

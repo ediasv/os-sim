@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { activateDueJobs } from './activation';
 import { DEFAULT_CONFIG, type TaskDefinition } from './domain';
-import { createInitialState } from './snapshot';
+import { deepCopy } from './helpers/deepCopy';
+import { createInitialState, restoreState, takeSnapshot } from './snapshot';
 import { withDerivedShape } from './taskKind';
 
 const definition: TaskDefinition = withDerivedShape({
@@ -49,5 +50,44 @@ describe('activateDueJobs', () => {
         activateDueJobs(state);
 
         expect(state.tasks[0].jobs).toHaveLength(0);
+    });
+});
+
+describe('activation by task type (DEC-53)', () => {
+    const base = {
+        id: 'x',
+        color: '000000',
+        arrival: 4,
+        duration: 1,
+        rawEvents: '',
+    };
+
+    it('gives a job of an aperiodic task with deadline 0 an infinite deadline', () => {
+        const state = stateFor(
+            withDerivedShape({ ...base, period: 0, deadline: 0 }),
+        );
+        state.clock = 4;
+        activateDueJobs(state);
+        expect(state.tasks[0].jobs[0].absoluteDeadline).toBe(
+            Number.POSITIVE_INFINITY,
+        );
+    });
+
+    it('keeps Infinity through the snapshot copy and freeze', () => {
+        const state = stateFor(
+            withDerivedShape({ ...base, period: 0, deadline: 0 }),
+        );
+        state.clock = 4;
+        activateDueJobs(state);
+        const snapshot = takeSnapshot(state);
+        expect(snapshot.tasks[0].jobs[0].absoluteDeadline).toBe(
+            Number.POSITIVE_INFINITY,
+        );
+        expect(restoreState(snapshot).tasks[0].jobs[0].absoluteDeadline).toBe(
+            Number.POSITIVE_INFINITY,
+        );
+        expect(deepCopy(state).tasks[0].jobs[0].absoluteDeadline).toBe(
+            Number.POSITIVE_INFINITY,
+        );
     });
 });

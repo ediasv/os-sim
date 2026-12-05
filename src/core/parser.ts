@@ -36,7 +36,7 @@ const TASK_FORMAT = [
 export type ConfigParseField = FileFieldLabel | 'cabecalho' | 'tarefa';
 
 /** Origin of a diagnostic exposed by the configuration load boundary. */
-export type ConfigDiagnosticOrigin = 'syntax' | 'core' | 'default-period';
+export type ConfigDiagnosticOrigin = 'syntax' | 'core';
 
 /** Whether `value` is an actual field value or intentionally absent. */
 export type ConfigDiagnosticValueKind = 'received' | 'missing' | 'combined';
@@ -280,8 +280,8 @@ function parseTask(
 
     TASK_FIELDS.forEach((field, index) => {
         // DEC-10, DEC-31: an empty period in its own position equals zero;
-        // a line that ends before it still reports the missing field. The
-        // default period with a warning belongs to loading (DEC-29, #89).
+        // a line that ends before it still reports the missing field. Period
+        // 0 then stays 0: the task is aperiodic (DEC-53, revokes DEC-29).
         if (field === 'period' && fields[index] === '') {
             numbers.period = 0;
             return;
@@ -395,7 +395,8 @@ function stripOptionalFinalSemicolon(text: string): string {
 const DECIMAL_NUMERAL = /^[+-]?\d+(?:\.\d+)?$/;
 
 function parseNumber(value: string): number | null {
-    return DECIMAL_NUMERAL.test(value) ? Number(value) : null;
+    // `+ 0` turns a written "-0" into 0, so a zero period reads as zero.
+    return DECIMAL_NUMERAL.test(value) ? Number(value) + 0 : null;
 }
 
 function addIssue(
