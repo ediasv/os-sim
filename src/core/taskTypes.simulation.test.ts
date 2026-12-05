@@ -1,7 +1,7 @@
 /**
  * How the engine treats the Project B task types before servers run (DEC-53):
- * "no deadline", and servers that never hold a run open. Servers do not
- * execute yet; aperiodic tasks compete directly.
+ * sporadic activation, "no deadline", and servers that never hold a run open.
+ * Servers do not execute yet; aperiodic and sporadic tasks compete directly.
  */
 import { describe, expect, it } from 'vitest';
 import { findInconsistencies } from './consistency';
@@ -44,6 +44,47 @@ function simulate(algorithm: AlgorithmId, lines: Line[], cpuCount = 1) {
 
 const slices = (snapshot: ReturnType<typeof simulate>['snapshot']) =>
     snapshot.executions.map((s) => [s.job.taskId, s.job.index, s.start, s.end]);
+
+describe('sporadic tasks', () => {
+    it('run one job per listed instant, after the arrival', () => {
+        const { snapshot, result } = simulate('RM', [
+            ['esp', 2, 1, -3, 2, '0,3,10'],
+        ]);
+
+        expect(result.kind).toBe('completed');
+        expect(snapshot.tasks[0].jobs.map((j) => j.activation)).toEqual([
+            2, 5, 12,
+        ]);
+        expect(slices(snapshot)).toEqual([
+            ['esp', 0, 2, 3],
+            ['esp', 1, 5, 6],
+            ['esp', 2, 12, 13],
+        ]);
+        expect(snapshot.tasks[0].nextActivation).toBeNull();
+        expect(findInconsistencies(snapshot)).toEqual([]);
+    });
+
+    it('count the deadline from each arrival', () => {
+        const { snapshot } = simulate('RM', [['esp', 0, 3, -5, 2, '0,5']]);
+        expect(snapshot.tasks[0].jobs.map((j) => j.absoluteDeadline)).toEqual([
+            2, 7,
+        ]);
+        expect(
+            snapshot.events.filter((e) => e.kind === 'deadline-miss'),
+        ).toHaveLength(2);
+    });
+
+    it('rank below every periodic task under RM, like aperiodic ones (DEC-17)', () => {
+        const { snapshot } = simulate('RM', [
+            ['p', 0, 3, 50, 50],
+            ['esp', 0, 2, -1000, 100, '0'],
+        ]);
+        expect(slices(snapshot).slice(0, 2)).toEqual([
+            ['p', 0, 0, 3],
+            ['esp', 0, 3, 5],
+        ]);
+    });
+});
 
 describe('deadline 0 means no deadline (DEC-53)', () => {
     it('never records a missed deadline, however late the job runs', () => {

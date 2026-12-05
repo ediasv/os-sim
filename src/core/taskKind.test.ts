@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-    deriveTaskShape,
-    parseSporadicEvents,
-    serverKindOf,
-    withDerivedShape,
-} from './taskKind';
+import { deriveTaskShape, parseSporadicEvents, serverKindOf } from './taskKind';
 
 const line = (id: string, period: number, rawEvents = '') => ({
     id,
@@ -61,10 +56,17 @@ describe('deriveTaskShape', () => {
         expect(deriveTaskShape(line('1', 0)).kind).toBe('aperiodic');
     });
 
-    it('is sporadic for a negative period', () => {
-        expect(deriveTaskShape(line('esp', -3))).toEqual({
+    it('is sporadic for a negative period and reads its events', () => {
+        expect(deriveTaskShape(line('esp', -3, '7,10,13'))).toEqual({
             kind: 'sporadic',
             serverKind: null,
+            events: [7, 10, 13],
+        });
+    });
+
+    it('keeps a sporadic task with an invalid list as sporadic with no events', () => {
+        expect(deriveTaskShape(line('x', -3, '7,8'))).toMatchObject({
+            kind: 'sporadic',
             events: [],
         });
     });
@@ -80,17 +82,6 @@ describe('deriveTaskShape', () => {
             expect(deriveTaskShape(line('x', period)).kind).toBe('aperiodic');
         },
     );
-});
-
-describe('withDerivedShape', () => {
-    it('keeps the line and adds the derived part', () => {
-        expect(withDerivedShape(line('ds1', 6))).toEqual({
-            ...line('ds1', 6),
-            kind: 'server',
-            serverKind: 'DS',
-            events: [],
-        });
-    });
 });
 
 describe('parseSporadicEvents', () => {

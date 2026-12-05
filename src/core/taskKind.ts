@@ -1,9 +1,8 @@
 /**
- * Task types of Project B (DEC-53): how a configuration line is classified
- * and how a sporadic task's `lista_eventos` is read.
- * Pure functions over plain values, used by the validator and by the edit
- * stage so the type is derived in one place and never reinterpreted from the
- * ID or the period later.
+ * Task types of Project B (DEC-53): how a configuration line is classified and
+ * how a sporadic task's `lista_eventos` is read. Pure functions over plain
+ * values, used by the validator and by the edit stage so the type is derived in
+ * one place and never reinterpreted from the ID or the period later.
  */
 import type { ServerKind, TaskDefinition, TaskInput } from './domain';
 
@@ -33,7 +32,9 @@ export function serverKindOf(id: string): ServerKind | null {
  * (fraction, Infinity, NaN, out of range) or is 0 is aperiodic, so the
  * validator reports only the period, not a second issue about the deadline
  * that a periodic task would add. A positive integer is periodic and a
- * negative integer is sporadic.
+ * negative integer is sporadic. The event list is read only for sporadic
+ * tasks, and only when it is valid: an invalid list is reported by the
+ * validator, so here it yields no events instead of throwing.
  */
 export function deriveTaskShape(task: TaskInput): TaskShape {
     const serverKind = serverKindOf(task.id);
@@ -42,7 +43,12 @@ export function deriveTaskShape(task: TaskInput): TaskShape {
         return { kind: 'aperiodic', serverKind, events: [] };
     }
     if (task.period > 0) return { kind: 'periodic', serverKind, events: [] };
-    return { kind: 'sporadic', serverKind, events: [] };
+    const parsed = parseSporadicEvents(task.rawEvents, task.period);
+    return {
+        kind: 'sporadic',
+        serverKind,
+        events: parsed.ok ? parsed.events : [],
+    };
 }
 
 /** Returns the definition with `kind`, `serverKind` and `events` recomputed. */

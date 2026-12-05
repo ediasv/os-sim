@@ -8,18 +8,20 @@ import {
     MAX_PERIODIC_JOBS,
     type AlgorithmId,
     type SystemConfig,
+    type TaskDefinition,
     type TaskInput,
 } from './domain';
 import { freezeCopy } from './helpers/freezeCopy';
 import { taskIdKey, validateTaskId } from './taskId';
-import { deriveTaskShape, type TaskShape } from './taskKind';
+import { deriveTaskShape, parseSporadicEvents } from './taskKind';
 
 /** Configuration field an issue refers to, in the core's vocabulary. */
 export type ConfigField =
     | 'algorithm'
     | 'quantum'
     | 'cpuCount'
-    | keyof Omit<TaskInput, 'rawEvents'>;
+    | keyof Omit<TaskInput, 'rawEvents'>
+    | 'events';
 
 /** One reason the configuration was rejected; `message` is shown to the user. */
 export interface ConfigIssue {
@@ -79,6 +81,7 @@ export const FILE_LABELS = {
     duration: 'duracao',
     period: 'periodo',
     deadline: 'prazo',
+    events: 'lista_eventos',
 } as const satisfies Record<ConfigField, string>;
 
 /** A configuration field as the file names it. */
@@ -89,15 +92,15 @@ const COLOR_PATTERN = /^[0-9A-F]{6}$/i;
 
 /**
  * Lower bound of each integer field; no field has an upper bound (DEC-05,
- * DEC-10). The deadline's bound of 1 drops to 0 for aperiodic tasks, where 0
- * means "no deadline" (DEC-53).
+ * DEC-10). The period has none: a negative one declares a sporadic task and is
+ * checked on its own (DEC-53). The deadline's bound of 1 drops to 0 for
+ * aperiodic and sporadic tasks, where 0 means "no deadline".
  */
 const MINIMUMS = {
     quantum: 1,
     cpuCount: 1,
     arrival: 0,
     duration: 1,
-    period: 0,
     deadline: 1,
 } as const;
 
@@ -127,21 +130,30 @@ export function validateConfig(input: ConfigInput): ConfigResult {
     const firstIndexByColor = new Map<string, number>();
 
     input.tasks.forEach((task, taskIndex) => {
+        const periodValid = checkPeriod(issues, task.period, taskIndex);
         const shape = deriveTaskShape(task);
+        const noDeadlineAllowed =
+            shape.kind === 'aperiodic' || shape.kind === 'sporadic';
         const numbersValid = [
             checkInteger(issues, 'arrival', task.arrival, taskIndex),
             checkInteger(issues, 'duration', task.duration, taskIndex),
-            checkInteger(issues, 'period', task.period, taskIndex),
+            periodValid,
             checkInteger(
                 issues,
                 'deadline',
                 task.deadline,
                 taskIndex,
-                shape.kind === 'aperiodic' ? 0 : MINIMUMS.deadline,
+                noDeadlineAllowed ? 0 : MINIMUMS.deadline,
             ),
         ].every(Boolean);
-        const fieldsValid =
-            checkServerPeriod(issues, task, shape, taskIndex) && numbersValid;
+        const shapeValid = checkShape(
+            issues,
+            task,
+            shape.kind,
+            shape.serverKind,
+            taskIndex,
+        );
+        const fieldsValid = numbersValid && shapeValid;
 
         const idValid = checkTaskId(issues, firstIndexById, input, taskIndex);
 
@@ -273,25 +285,55 @@ function checkInteger(
     return false;
 }
 
-/**
- * A server other than BS replenishes its budget each period (B.2), so its
- * period must be at least 1 (DEC-53). BS keeps its capacity and period fields
- * but the loader warns they are ignored.
- */
-function checkServerPeriod(
+/** The period only has to be an exact integer: its sign declares the task type (DEC-53). */
+function checkPeriod(
     issues: ConfigIssue[],
-    task: TaskInput,
-    shape: TaskShape,
+    value: number,
     taskIndex: number,
 ): boolean {
-    if (shape.kind !== 'server' || shape.serverKind === 'BS') return true;
-    if (task.period !== 0) return true;
+    if (Number.isSafeInteger(value)) return true;
     issues.push({
         field: 'period',
         taskIndex,
-        message: `O campo ${FILE_LABELS.period} de um servidor ${shape.serverKind} deve ser um número inteiro maior ou igual a 1; valor recebido: ${describe(task.period)}.`,
+        message: `O campo ${FILE_LABELS.period} deve ser um número inteiro; valor recebido: ${describe(value)}.`,
     });
     return false;
+}
+
+/**
+ * Rules that depend on the task type (DEC-53): a server other than BS needs a
+ * period of at least 1, since its budget is replenished each period (B.2); a
+ * sporadic task needs a valid event list (B.1.3). BS keeps its capacity and
+ * period fields but the loader warns they are ignored. Returns whether the
+ * task is valid, so the last-deadline check only runs on sound values.
+ */
+function checkShape(
+    issues: ConfigIssue[],
+    task: TaskInput,
+    kind: TaskDefinition['kind'],
+    serverKind: TaskDefinition['serverKind'],
+    taskIndex: number,
+): boolean {
+    if (kind === 'server' && serverKind !== 'BS' && task.period < 1) {
+        issues.push({
+            field: 'period',
+            taskIndex,
+            message: `O campo ${FILE_LABELS.period} de um servidor ${serverKind} deve ser um número inteiro maior ou igual a 1; valor recebido: ${describe(task.period)}.`,
+        });
+        return false;
+    }
+    if (kind === 'sporadic') {
+        const parsed = parseSporadicEvents(task.rawEvents, task.period);
+        if (!parsed.ok) {
+            issues.push({
+                field: 'events',
+                taskIndex,
+                message: `O campo ${FILE_LABELS.events} é inválido${task.rawEvents === '' ? '' : ` (valor recebido: ${describe(task.rawEvents)})`}: ${parsed.reason}`,
+            });
+            return false;
+        }
+    }
+    return true;
 }
 
 /**
@@ -303,17 +345,22 @@ function checkLastDeadline(
     task: TaskInput,
     taskIndex: number,
 ): void {
+    const { kind, events } = deriveTaskShape(task);
     const lastActivation =
-        task.period > 0
-            ? task.arrival + (MAX_PERIODIC_JOBS - 1) * task.period
-            : task.arrival;
+        kind === 'sporadic'
+            ? task.arrival + events[events.length - 1]
+            : task.period > 0
+              ? task.arrival + (MAX_PERIODIC_JOBS - 1) * task.period
+              : task.arrival;
     if (Number.isSafeInteger(lastActivation + task.deadline)) {
         return;
     }
     const formula =
-        task.period > 0
-            ? `${FILE_LABELS.arrival} + ${MAX_PERIODIC_JOBS - 1} × ${FILE_LABELS.period} + ${FILE_LABELS.deadline}`
-            : `${FILE_LABELS.arrival} + ${FILE_LABELS.deadline}`;
+        kind === 'sporadic'
+            ? `${FILE_LABELS.arrival} + último instante de ${FILE_LABELS.events} + ${FILE_LABELS.deadline}`
+            : task.period > 0
+              ? `${FILE_LABELS.arrival} + ${MAX_PERIODIC_JOBS - 1} × ${FILE_LABELS.period} + ${FILE_LABELS.deadline}`
+              : `${FILE_LABELS.arrival} + ${FILE_LABELS.deadline}`;
     issues.push({
         field: 'deadline',
         taskIndex,

@@ -111,10 +111,10 @@ describe('loadConfig', () => {
             'O campo duracao deve ser um número inteiro maior ou igual a 1; valor recebido: 0.',
         ],
         [
-            'a negative period',
-            'RM;5;1\n1;FFFFFF;0;1;-2;1',
-            { line: 2, field: 'periodo', value: '-2' },
-            'O campo periodo deve ser um número inteiro maior ou igual a 0; valor recebido: -2.',
+            'a fractional period',
+            'RM;5;1\n1;FFFFFF;0;1;2.5;1',
+            { line: 2, field: 'periodo', value: '2.5' },
+            'O campo periodo deve ser um número inteiro; valor recebido: 2.5.',
         ],
         [
             'a deadline below 1 on a periodic task',
@@ -396,7 +396,7 @@ describe('loadConfig: integer rule in every numeric field (DEC-10)', () => {
         qtde_cpus: 1,
         ingresso: 0,
         duracao: 1,
-        periodo: 0,
+        periodo: null,
         // The templates below use an aperiodic task, where 0 means no deadline.
         prazo: 0,
     } as const;
@@ -415,7 +415,7 @@ describe('loadConfig: integer rule in every numeric field (DEC-10)', () => {
         expect(where(issues[0])).toEqual({ line, field, value });
         expect(issues[0].origin).toBe('core');
         expect(issues[0].message).toBe(
-            `Linha ${line}, campo ${field}: O campo ${field} deve ser um número inteiro maior ou igual a ${minimum[field]}; valor recebido: ${shown}.`,
+            `Linha ${line}, campo ${field}: O campo ${field} deve ser um número inteiro${minimum[field] === null ? '' : ` maior ou igual a ${minimum[field]}`}; valor recebido: ${shown}.`,
         );
     }
 
@@ -583,5 +583,56 @@ describe('BS servers (DEC-53)', () => {
         expect(issuesOf('RM;5;1\nSS1;F0E0D0;0;2;0;10').map(where)).toEqual([
             { line: 2, field: 'periodo', value: '0' },
         ]);
+    });
+});
+
+describe('sporadic tasks in a file (DEC-53)', () => {
+    it('loads the instants and sets maxJobs to their count', () => {
+        const result = loadConfig('RM;5;1\nesp;F0E0D0;4;1;-3;2;0,3,10');
+        if (!result.ok) throw new Error('expected a valid file');
+
+        expect(result.config.tasks[0]).toMatchObject({
+            kind: 'sporadic',
+            events: [0, 3, 10],
+            rawEvents: '0,3,10',
+        });
+    });
+
+    it.each([
+        ['an empty list', 'esp;F0E0D0;0;1;-3;2;', null, 'não pode ser vazia'],
+        ['a negative instant', 'esp;F0E0D0;0;1;-3;2;-1,5', '-1,5', 'negativo'],
+        ['an invalid value', 'esp;F0E0D0;0;1;-3;2;1,a', '1,a', '"a" não é'],
+        [
+            'an unordered list',
+            'esp;F0E0D0;0;1;-3;2;9,4',
+            '9,4',
+            'estritamente crescentes',
+        ],
+        [
+            'instants closer than the period',
+            'esp;F0E0D0;0;1;-3;2;0,2',
+            '0,2',
+            'intervalo mínimo 3',
+        ],
+    ])(
+        'refuses %s with line, field, value and reason',
+        (_n, task, value, reason) => {
+            const issues = issuesOf(`RM;5;1\n${task}`);
+
+            expect(issues).toHaveLength(1);
+            expect(where(issues[0])).toEqual({
+                line: 2,
+                field: 'lista_eventos',
+                value,
+            });
+            expect(issues[0].origin).toBe('core');
+            expect(issues[0].message).toContain(reason);
+        },
+    );
+
+    it('refuses more than 100 instants', () => {
+        const list = Array.from({ length: 101 }, (_, i) => i * 3).join(',');
+        const issues = issuesOf(`RM;5;1\nesp;F0E0D0;0;1;-3;2;${list}`);
+        expect(issues[0].message).toContain('101 instantes');
     });
 });
