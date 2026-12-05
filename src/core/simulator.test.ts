@@ -13,8 +13,9 @@ import { DRAW_SEED } from './draw';
 import { DEFAULT_POLICIES, rmPolicy } from './policies';
 import type { PolicyDecision, PolicyView, SchedulingPolicy } from './policy';
 import { Simulator } from './simulator';
+import { withDerivedShape } from './taskKind';
 
-const periodicTask: TaskDefinition = {
+const periodicTask: TaskDefinition = withDerivedShape({
     id: '1',
     color: 'F0E0D0',
     arrival: 1,
@@ -22,7 +23,7 @@ const periodicTask: TaskDefinition = {
     period: 3,
     deadline: 2,
     rawEvents: '',
-};
+});
 
 const firstAvailable: SchedulingPolicy = {
     select: (view) => ({
@@ -106,7 +107,7 @@ function task(
     color: string,
     fields: Pick<TaskDefinition, 'arrival' | 'duration' | 'deadline'>,
 ): TaskDefinition {
-    return { id, color, period: 0, rawEvents: '', ...fields };
+    return withDerivedShape({ id, color, period: 0, rawEvents: '', ...fields });
 }
 
 function run(sim: Simulator, ticks: number): void {
@@ -941,8 +942,8 @@ describe('Simulator', () => {
                 ...DEFAULT_CONFIG,
                 cpuCount: 2,
                 tasks: [
-                    { ...base, id: '1', color: 'F0E0D0' },
-                    { ...base, id: '2', color: 'AABBCC' },
+                    withDerivedShape({ ...base, id: '1', color: 'F0E0D0' }),
+                    withDerivedShape({ ...base, id: '2', color: 'AABBCC' }),
                 ],
             },
             {
@@ -998,9 +999,9 @@ describe('Simulator', () => {
                 ...DEFAULT_CONFIG,
                 cpuCount: 2,
                 tasks: [
-                    { ...base, id: '1', color: 'F0E0D0' },
-                    { ...base, id: '2', color: 'AABBCC' },
-                    { ...base, id: '3', color: '112233' },
+                    withDerivedShape({ ...base, id: '1', color: 'F0E0D0' }),
+                    withDerivedShape({ ...base, id: '2', color: 'AABBCC' }),
+                    withDerivedShape({ ...base, id: '3', color: '112233' }),
                 ],
             },
             {
@@ -1069,22 +1070,22 @@ describe('Simulator', () => {
                 ...DEFAULT_CONFIG,
                 cpuCount: 2,
                 tasks: [
-                    {
+                    withDerivedShape({
                         ...base,
                         id: '1',
                         color: 'F0E0D0',
                         arrival: 0,
                         duration: 4,
                         deadline: 10,
-                    },
-                    {
+                    }),
+                    withDerivedShape({
                         ...base,
                         id: '2',
                         color: 'AABBCC',
                         arrival: 2,
                         duration: 1,
                         deadline: 5,
-                    },
+                    }),
                 ],
             },
             firstAvailable,
@@ -1197,20 +1198,20 @@ describe('Simulator', () => {
             {
                 ...DEFAULT_CONFIG,
                 tasks: [
-                    {
+                    withDerivedShape({
                         ...base,
                         id: '1',
                         color: 'F0E0D0',
                         duration: 3,
                         deadline: 10,
-                    },
-                    {
+                    }),
+                    withDerivedShape({
                         ...base,
                         id: '2',
                         color: 'AABBCC',
                         duration: 1,
                         deadline: 1,
-                    },
+                    }),
                 ],
             },
             firstAvailable,
@@ -1337,30 +1338,30 @@ describe('Simulator', () => {
                 tasks: [
                     // Listed first: logging job by job (rejected in DEC-22)
                     // would put its miss before task 2's completion.
-                    {
+                    withDerivedShape({
                         ...base,
                         id: '1',
                         color: 'F0E0D0',
                         arrival: 0,
                         duration: 1,
                         deadline: 2,
-                    },
-                    {
+                    }),
+                    withDerivedShape({
                         ...base,
                         id: '2',
                         color: 'AABBCC',
                         arrival: 0,
                         duration: 2,
                         deadline: 10,
-                    },
-                    {
+                    }),
+                    withDerivedShape({
                         ...base,
                         id: '3',
                         color: '112233',
                         arrival: 2,
                         duration: 1,
                         deadline: 10,
-                    },
+                    }),
                 ],
             },
             {
@@ -2129,7 +2130,7 @@ describe('policy source', () => {
         cpuCount: 1,
         quantum: 5,
         tasks: [
-            {
+            withDerivedShape({
                 id: '1',
                 color: 'F0E0D0',
                 arrival: 0,
@@ -2137,8 +2138,8 @@ describe('policy source', () => {
                 period: 10,
                 deadline: 3,
                 rawEvents: '',
-            },
-            {
+            }),
+            withDerivedShape({
                 id: '2',
                 color: 'AABBCC',
                 arrival: 0,
@@ -2146,7 +2147,7 @@ describe('policy source', () => {
                 period: 5,
                 deadline: 5,
                 rawEvents: '',
-            },
+            }),
         ],
     };
 

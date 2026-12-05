@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { createSimulator } from '../../../core/createSimulator';
 import type { SimulationSnapshot, SystemConfig } from '../../../core/domain';
 import { buildGanttSvg } from './ganttSvg';
+import { withDerivedShape } from '../../../core/taskKind';
 
 function task(id: string, color: string, duration: number, period: number) {
-    return {
+    return withDerivedShape({
         id,
         color,
         arrival: 0,
@@ -12,7 +13,7 @@ function task(id: string, color: string, duration: number, period: number) {
         period,
         deadline: period,
         rawEvents: '',
-    };
+    });
 }
 
 const TWO_TASKS: SystemConfig = {

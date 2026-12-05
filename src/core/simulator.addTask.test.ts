@@ -5,8 +5,9 @@ import { DEFAULT_CONFIG, type TaskDefinition } from './domain';
 import type { EditItem } from './edit';
 import { EditRefusal } from './refusal';
 import type { Simulator } from './simulator';
+import { withDerivedShape } from './taskKind';
 
-const base: TaskDefinition = {
+const base: TaskDefinition = withDerivedShape({
     id: '1',
     color: '112233',
     arrival: 0,
@@ -14,7 +15,7 @@ const base: TaskDefinition = {
     period: 5,
     deadline: 5,
     rawEvents: '',
-};
+});
 const make = (tasks: TaskDefinition[] = [base]) =>
     createSimulator({ ...DEFAULT_CONFIG, tasks });
 
@@ -61,7 +62,7 @@ describe('task inclusion (DEC-46)', () => {
         expect(snapshot.tasks[1]).toMatchObject({
             status: 'ready',
             jobs: [],
-            definition: {
+            definition: withDerivedShape({
                 id: '2',
                 color: 'ABCDEF',
                 arrival: 4,
@@ -69,7 +70,7 @@ describe('task inclusion (DEC-46)', () => {
                 period: 6,
                 deadline: 4,
                 rawEvents: '',
-            },
+            }),
         });
         expect(snapshot.tasks[1].nextActivation).toBe(4);
         expect(snapshot.usedTaskIds).toEqual(['1', '2']);

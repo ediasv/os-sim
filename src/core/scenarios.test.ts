@@ -17,6 +17,7 @@ import type {
     SystemConfig,
     TaskDefinition,
 } from './domain';
+import { withDerivedShape } from './taskKind';
 
 const ref = (taskId: string, index: number): JobRef => ({ taskId, index });
 
@@ -34,7 +35,7 @@ function periodic(
         deadline?: number;
     },
 ): TaskDefinition {
-    return {
+    return withDerivedShape({
         id,
         color: Number(id).toString(16).toUpperCase().padStart(6, '0'),
         arrival: fields.arrival ?? 0,
@@ -42,7 +43,7 @@ function periodic(
         period: fields.period,
         deadline: fields.deadline ?? fields.period,
         rawEvents: '',
-    };
+    });
 }
 
 /** Aperiodic task (period zero, DEC-09): a single job at `arrival`. */

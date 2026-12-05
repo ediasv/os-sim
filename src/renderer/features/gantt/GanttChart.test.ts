@@ -7,11 +7,12 @@ import type { SimulationSnapshot, SystemConfig } from '../../../core/domain';
 import GanttChart from './GanttChart.vue';
 import { buildGanttModel } from './ganttModel';
 import { TICK } from './geometry';
+import { withDerivedShape } from '../../../core/taskKind';
 
 enableAutoUnmount(afterEach);
 
 function task(id: string, color: string, duration: number, period: number) {
-    return {
+    return withDerivedShape({
         id,
         color,
         arrival: 0,
@@ -19,7 +20,7 @@ function task(id: string, color: string, duration: number, period: number) {
         period,
         deadline: period,
         rawEvents: '',
-    };
+    });
 }
 
 const SMALL: SystemConfig = {
