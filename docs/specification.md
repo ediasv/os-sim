@@ -219,6 +219,79 @@ Fonte: B.1.1 a B.1.3, B.2; professor (limite de 100 instantes).
   `src/core/loadConfig.test.ts`, `src/core/taskTypes.simulation.test.ts` e
   `src/main/projectBExample.test.ts`.
 
+### REQ-12: Teste de escalonabilidade
+
+Fonte: B.3; professor (teto do algoritmo vezes o numero de CPUs).
+
+- Utilizacao: periodica `C/P`; servidor PS, DS e SS `C/P`; BS 0; esporadica
+  `C/|periodo|` somente se o sistema nao tem servidor; aperiodica nao entra.
+  Teto: EDF `m`; RM `m * n * (2^(1/n) - 1)`, com `n` o numero de termos
+  somados; sem termos, aceita (DEC-54).
+- Na carga o teste roda tarefa por tarefa na ordem do arquivo: a tarefa que
+  levaria o conjunto acima do teto e recusada (nao entra) e as demais seguem. Cada
+  recusa vira aviso em portugues com a utilizacao antes, a utilizacao com a
+  tarefa e o teto. O teste e suficiente, nao exato, e o aviso diz isso.
+- Durante a simulacao o mesmo teste julga a inclusao de tarefa e as edicoes de
+  duracao, periodo, CPUs e algoritmo; a recusa e uma recusa de edicao com a
+  utilizacao antes, depois e o teto. Tarefa concluida deixa de contar (DEC-59).
+- Pendente com o professor: esporadica atendida por servidor entra com
+  `C/min` ou esta coberta pelo servidor (proposta: coberta); trocar a regra e
+  mudar `SPORADIC_COUNTS_WITH_SERVER`.
+- Aceitacao: o exemplo do professor passa com U = 0,667 sob o teto RM 0,757
+  (n = 4); aceita, recusa e tetos RM e EDF com varias CPUs cobertos em
+  `src/core/schedulability.test.ts`; as demos de sobrecarga (03 e 07)
+  carregam com as ultimas tarefas recusadas; a inclusao e as edicoes durante a
+  simulacao (RM e EDF, varias CPUs, tarefa concluida, atomicidade) em
+  `src/core/simulator.edit.schedulability.test.ts`.
+
+### REQ-13: Servidores BS, PS, DS e SS
+
+Fonte: B.2; professor (servidor como tarefa periodica, capacidade global por
+servidor, 1 tick = 1 unidade, intervalo ativo do SS para varias CPUs);
+capitulo 2.8.1 (apoio). O SS segue DEC-57.
+
+- Requisicoes sao os jobs das tarefas aperiodicas e esporadicas. Com pelo menos
+  um servidor no arquivo elas so executam por meio de servidores; sem nenhum
+  concorrem diretamente com as periodicas (DEC-55).
+- O servidor e uma tarefa periodica: `ingresso` = inicio, `duracao` =
+  capacidade, `periodo` = periodo, `prazo` = prazo de cada periodo. Os periodos
+  comecam em `ingresso + k * periodo`, sem limite de dez. A prioridade sai do
+  algoritmo: RM pelo periodo do servidor; EDF pelo prazo absoluto do periodo
+  corrente. O BS fica abaixo de toda periodica, em RM e em EDF.
+- A capacidade e global por servidor: requisicoes do mesmo servidor podem
+  executar juntas em CPUs diferentes, cada uma gastando 1 unidade por tick. A
+  capacidade nunca fica negativa nem e ultrapassada: em cada despacho um
+  servidor oferece no maximo a capacidade restante.
+- Uma requisicao que executou por um servidor fica presa a ele ate terminar.
+  A fila compartilhada ordena requisicoes com prazo por prazo absoluto, depois
+  as sem prazo, depois por chegada (FIFO), depois A.4.3.
+- BS: sem capacidade nem periodo efetivos. PS: capacidade volta a `duracao` a
+  cada periodo e e descartada quando nao ha requisicao para ela. DS: volta a
+  `duracao` a cada periodo e e preservada durante o periodo. SS: comeca com
+  capacidade cheia; o intervalo ativo abre quando ha requisicao pendente para
+  ele e capacidade > 0 e fecha quando uma das duas acaba; o consumido no
+  intervalo volta em `inicio do intervalo + periodo`, na quantidade gasta, sem
+  passar de `duracao`; varias reposicoes podem estar pendentes (DEC-57).
+- Servidores nao contam para o termino; requisicao esperando reposicao e
+  atividade futura, nao bloqueio (DEC-49). A edicao recusa, com motivo em
+  portugues, alterar ingresso, duracao, periodo, prazo ou estado de servidor,
+  exclui-lo, incluir tarefa com ID de servidor e forcar requisicao; incluir
+  aperiodica (periodo 0) e esporadica (periodo negativo, com instantes) e
+  aceito e passa pelo teste (DEC-59); a cor segue editavel e suspender uma requisicao a tira da oferta
+  sem soltar o servidor.
+- Aceitacao: as figuras 2.14 (BS), 2.15 (PS), 2.16 (DS) e 2.17 (SS) do
+  capitulo, em versao inteira, conferidas tick a tick; o exemplo do professor
+  roda ate o fim sem inconsistencia, com as requisicoes atendidas por `sS1` e
+  `Ps02`; duas aperiodicas de duracao 3 chegando juntas a um SS de capacidade
+  5 em 2 CPUs gastam a capacidade em paralelo e a pendente termina na
+  reposicao; retroceder e
+  avancar reproduz o mesmo resultado (REQ-04). Verificacao:
+  `src/core/servers.simulation.test.ts`, `src/core/servers.sporadic.test.ts`,
+  `src/core/servers.figures.test.ts`,
+  `src/core/simulator.servers.edit.test.ts`, `src/core/consistency.test.ts` e
+  `src/main/projectBExample.test.ts`.
+- Fora desta fatia: Gantt, legenda, SVG e inspecao dos servidores.
+
 ## Questoes abertas antes das entregas afetadas
 
 - Q-01: resolvida em 2026-10-16 por DEC-09 (no maximo dez jobs, todos drenados,
