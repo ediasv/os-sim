@@ -126,6 +126,9 @@ describe('Simulator CPU edits (DEC-37)', () => {
         });
     });
 
+    // Periods are scaled 10x from the original 10/20/20 (DEC-59): at those
+    // periods the CPU reduction below is refused by the schedulability test
+    // (B.3). Scaling keeps the RM order and the deadlines unchanged.
     it('retains a removed CPU runner tie-break and gives migration a new slice', () => {
         const sim = new Simulator(
             config({
@@ -229,6 +232,9 @@ describe('Simulator CPU edits (DEC-37)', () => {
         ).toEqual([]);
     });
 
+    // Periods are scaled 10x from the original 10/20/30 (DEC-59), so the CPU
+    // reduction is not refused by the schedulability test (B.3); the RM order
+    // of the three tasks is unchanged.
     it('keeps surviving slice consumption while removing busy CPUs', () => {
         const sim = new Simulator(
             config({

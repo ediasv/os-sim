@@ -681,6 +681,16 @@ function includeTask(
             `O id ${input.id} é de um servidor (BS, PS, DS ou SS seguido de número); incluir servidor é ${SERVER_REFUSAL}.`,
         );
     }
+    const listedPeriod =
+        input.period === undefined ? DEFAULT_TASK_PERIOD : input.period;
+    if (
+        (input.rawEvents ?? '') !== '' &&
+        !(typeof listedPeriod === 'number' && listedPeriod < 0)
+    ) {
+        reasons.push(
+            `A lista de instantes só vale para tarefa esporádica (período negativo); valor recebido: ${String(input.rawEvents)}.`,
+        );
+    }
     // A typed ID that is not valid text still goes to `validateConfig` below,
     // which refuses it with the reason; only a valid one can be a reuse.
     const typedId: unknown = input.id;
@@ -823,9 +833,13 @@ const HANDLERS: Handlers = {
             item.period !== current.period
         ) {
             if (current.kind !== 'periodic') {
+                const sporadicInterval =
+                    current.kind === 'sporadic' && item.period < 0;
                 return {
                     ok: false,
-                    reason: `A tarefa ${item.taskId} é ${current.kind === 'sporadic' ? 'esporádica' : 'aperiódica'}: o período dela define o tipo e mudar o tipo da tarefa é ${SERVER_REFUSAL}.`,
+                    reason: sporadicInterval
+                        ? `A tarefa ${item.taskId} é esporádica: o intervalo mínimo define os instantes dela; alterá-lo é ${SERVER_REFUSAL}.`
+                        : `A tarefa ${item.taskId} é ${current.kind === 'sporadic' ? 'esporádica' : 'aperiódica'}: o período dela define o tipo e mudar o tipo da tarefa é ${SERVER_REFUSAL}.`,
                 };
             }
             if (item.period < 1) {
