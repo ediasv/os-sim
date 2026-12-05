@@ -90,6 +90,7 @@ describe('demoConfigs: the directory', () => {
             '08-simulacao-longa.txt',
             '09-erros-diagnosticos.txt',
             '10-erros-sintaxe.txt',
+            '11-projeto-b-exemplo-professor.txt',
         ]);
     });
 
@@ -102,6 +103,7 @@ describe('demoConfigs: the directory', () => {
         '06-aperiodica-periodo-zero.txt',
         '07-sobrecarga-prazo-perdido.txt',
         '08-simulacao-longa.txt',
+        '11-projeto-b-exemplo-professor.txt',
     ])('loads %s without warnings', (name) => {
         expect(load(name).warnings).toEqual([]);
     });
