@@ -253,12 +253,19 @@ describe('useWorkspace', () => {
         expect(workspace.taskCount.value).toBe(2);
     });
 
-    it('loads a file with period 0 as an aperiodic task, with no notice (DEC-53)', async () => {
-        const workspace = await prepared('RM;5;1\n1;FFFFFF;0;2;0;20\n');
+    it('loads a file, warns about the fields a BS server ignores apart from errors (DEC-53)', async () => {
+        const workspace = await prepared('RM;5;1\nBS1;FFFFFF;0;2;0;20\n');
 
         expect(workspace.taskCount.value).toBe(1);
-        expect(workspace.notices.value).toEqual([]);
-        expect(workspace.config.value.tasks[0]?.period).toBe(0);
+        expect(workspace.notices.value).toHaveLength(1);
+        expect(workspace.notices.value[0]).toMatchObject({
+            tone: 'warning',
+            title: 'Avisos na carga do arquivo',
+        });
+        expect(workspace.notices.value[0]!.message).toMatch(
+            /^Linha 2, campo duracao.*servidor BS1/,
+        );
+        expect(workspace.config.value.tasks[0]?.id).toBe('BS1');
     });
 
     it('a refusal appears as a message and keeps the step; success clears it', async () => {
@@ -563,6 +570,22 @@ describe('useWorkspace replacing the configuration (FE-04)', () => {
 
         workspace.confirmReplace();
         expect(workspace.config.value.algorithm).toBe('EDF');
+    });
+
+    it('shows the load warnings only once the file is accepted', async () => {
+        const workspace = await running();
+        stubFile(loaded('RM;5;1\nBS1;FFFFFF;0;2;0;20\n'));
+        workspace.handle('load-config');
+        await vi.waitFor(() =>
+            expect(workspace.dialog.value?.kind).toBe('replace'),
+        );
+        expect(workspace.notices.value).toEqual([]);
+
+        workspace.confirmReplace();
+
+        expect(workspace.notices.value[0]?.title).toBe(
+            'Avisos na carga do arquivo',
+        );
     });
 });
 
