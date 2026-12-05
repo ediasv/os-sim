@@ -714,8 +714,9 @@ const HANDLERS: Handlers = {
             item.period,
         );
         if (!checked.ok) return checked;
-        // validateConfig accepts 0 (aperiodic, a file concern); Projeto A does
-        // not run aperiodic tasks (DEC-29), so the edit stage refuses it.
+        // validateConfig accepts 0 (aperiodic, a file concern); changing a
+        // task's type is not supported by the edit stage yet, so it refuses it
+        // (DEC-53).
         if (checked.definition.period < 1) {
             return {
                 ok: false,
