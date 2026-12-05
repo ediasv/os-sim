@@ -15,13 +15,20 @@ import {
 } from './domain';
 
 /**
- * Tick of the first activation: the arrival, or null for a server, which
- * never activates a job itself (DEC-53).
+ * Tick of the first activation: the arrival, moved by the first listed instant
+ * for a sporadic task (B.1.3); null for a server, which never activates a job
+ * itself (DEC-53).
  */
 export function firstActivation(
-    definition: Pick<DeepReadonly<TaskDefinition>, 'kind' | 'arrival'>,
+    definition: Pick<
+        DeepReadonly<TaskDefinition>,
+        'kind' | 'events' | 'arrival'
+    >,
 ): number | null {
-    return maxJobs(definition) === 0 ? null : definition.arrival;
+    if (maxJobs(definition) === 0) return null;
+    return definition.kind === 'sporadic'
+        ? definition.arrival + definition.events[0]
+        : definition.arrival;
 }
 
 /** Adds every activation due at the current clock, for all tasks. */
@@ -69,10 +76,13 @@ export function activateTask(
             time: activation,
             job: { taskId: job.taskId, index: job.index },
         });
+        // A sporadic task follows its listed instants; the others, the period.
         tcb.nextActivation =
             tcb.jobs.length === maxJobs(definition)
                 ? null
-                : activation + definition.period;
+                : definition.kind === 'sporadic'
+                  ? definition.arrival + definition.events[tcb.jobs.length]
+                  : activation + definition.period;
     }
 }
 

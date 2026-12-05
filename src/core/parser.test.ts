@@ -392,6 +392,7 @@ describe('analyzeConfig', () => {
                 duration: '1',
                 period: '0',
                 deadline: '1',
+                events: 'E1',
             },
         ]);
     });

@@ -62,6 +62,46 @@ describe('activation by task type (DEC-53)', () => {
         rawEvents: '',
     };
 
+    it('activates a sporadic task at arrival plus each listed instant', () => {
+        const state = stateFor(
+            withDerivedShape({
+                ...base,
+                period: -3,
+                deadline: 2,
+                rawEvents: '1,5,9',
+            }),
+        );
+        expect(state.tasks[0].nextActivation).toBe(5);
+
+        for (const clock of [5, 9, 13]) {
+            state.clock = clock;
+            activateDueJobs(state);
+        }
+
+        expect(state.tasks[0].jobs.map((job) => job.activation)).toEqual([
+            5, 9, 13,
+        ]);
+        expect(state.tasks[0].jobs.map((job) => job.absoluteDeadline)).toEqual([
+            7, 11, 15,
+        ]);
+        expect(state.tasks[0].nextActivation).toBeNull();
+    });
+
+    it('activates a sporadic task at the arrival itself when the first instant is 0', () => {
+        const state = stateFor(
+            withDerivedShape({
+                ...base,
+                period: -3,
+                deadline: 2,
+                rawEvents: '0,3',
+            }),
+        );
+        state.clock = 4;
+        activateDueJobs(state);
+        expect(state.tasks[0].jobs).toHaveLength(1);
+        expect(state.tasks[0].nextActivation).toBe(7);
+    });
+
     it('never activates a server and gives it no next activation', () => {
         const state = stateFor(
             withDerivedShape({ ...base, id: 'PS1', period: 5, deadline: 5 }),

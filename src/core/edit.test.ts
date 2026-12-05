@@ -1257,7 +1257,7 @@ describe('task period edit', () => {
         expect(reason).toMatch(/maior ou igual a 1/);
         expect(reason).not.toMatch(/Projeto B|DEC-/);
     });
-    it.each([-3, 2.5, Number.NaN, '3', null, undefined])(
+    it.each([2.5, Number.NaN, '3', null, undefined])(
         'refuses the invalid value %j with the validateConfig wording',
         (value) => {
             const context = fixture();
@@ -1277,6 +1277,16 @@ describe('task period edit', () => {
             );
         },
     );
+    it('refuses a negative period: changing the task type is not supported yet', () => {
+        const context = fixture();
+        expect(
+            reasonOf(
+                foldEdit(readTarget(context.state), [period('1', -3)], context),
+            ),
+        ).toBe(
+            'O campo periodo deve ser um número inteiro maior ou igual a 1; valor recebido: -3.',
+        );
+    });
     it('refuses a period whose remaining last deadline leaves the exact integers', () => {
         for (const jobs of [0, 4, 9]) {
             const context = fixture();

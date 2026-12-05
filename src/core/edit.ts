@@ -706,6 +706,15 @@ const HANDLERS: Handlers = {
             item.period === target.definitions[item.taskId].period,
         );
         if (earlier !== undefined) return earlier;
+        // validateConfig accepts 0 and negative periods (aperiodic and
+        // sporadic tasks, a file concern, DEC-53); changing a task's type is
+        // not supported by the edit stage yet, so a period below 1 is refused.
+        if (Number.isSafeInteger(item.period) && item.period < 1) {
+            return {
+                ok: false,
+                reason: `O campo periodo deve ser um número inteiro maior ou igual a 1; valor recebido: ${item.period}.`,
+            };
+        }
         const checked = checkTaskField(
             target,
             context,
@@ -714,15 +723,6 @@ const HANDLERS: Handlers = {
             item.period,
         );
         if (!checked.ok) return checked;
-        // validateConfig accepts 0 (aperiodic, a file concern); changing a
-        // task's type is not supported by the edit stage yet, so it refuses it
-        // (DEC-53).
-        if (checked.definition.period < 1) {
-            return {
-                ok: false,
-                reason: `O campo periodo deve ser um número inteiro maior ou igual a 1; valor recebido: ${checked.definition.period}.`,
-            };
-        }
         const next = withDefinition(target, item.taskId, checked.definition);
         // The new period only reaches activations not yet made; with none left
         // it changes the RM priority alone, so there is nothing to bound.
