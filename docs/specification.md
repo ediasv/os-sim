@@ -81,7 +81,10 @@ Fonte: gerais 4; A.3.1, A.3.2, A.3.4.
   limites validos em DEC-10.
 - Permitir configurar sistema e editar caracteristicas/estado de qualquer tarefa
   durante a simulacao, respeitando validacao semantica.
-- Rejeitar alteracoes invalidas com motivo claro, sem aplicacao parcial.
+- Rejeitar alteracoes invalidas com motivo claro, sem aplicacao parcial. No
+  Projeto B, a inclusao de tarefa e as edicoes que mudam a utilizacao passam
+  pelo teste de escalonabilidade (REQ-12, DEC-59); mudar o tipo de uma tarefa
+  e mexer em servidor sao recusados com motivo (DEC-56).
 - Aceitacao: editar no passado descarta o futuro anterior e recalcula a partir do
   estado editado; edicao invalida preserva integralmente o estado.
 
@@ -233,14 +236,18 @@ Fonte: B.3; professor (teto do algoritmo vezes o numero de CPUs).
   levaria o conjunto acima do teto e recusada (nao entra) e as demais seguem. Cada
   recusa vira aviso em portugues com a utilizacao antes, a utilizacao com a
   tarefa e o teto. O teste e suficiente, nao exato, e o aviso diz isso.
-- A funcao e exposta para a edicao durante a simulacao (proxima fatia).
+- Durante a simulacao o mesmo teste julga a inclusao de tarefa e as edicoes de
+  duracao, periodo, CPUs e algoritmo; a recusa e uma recusa de edicao com a
+  utilizacao antes, depois e o teto. Tarefa concluida deixa de contar (DEC-59).
 - Pendente com o professor: esporadica atendida por servidor entra com
   `C/min` ou esta coberta pelo servidor (proposta: coberta); trocar a regra e
   mudar `SPORADIC_COUNTS_WITH_SERVER`.
 - Aceitacao: o exemplo do professor passa com U = 0,667 sob o teto RM 0,757
   (n = 4); aceita, recusa e tetos RM e EDF com varias CPUs cobertos em
   `src/core/schedulability.test.ts`; as demos de sobrecarga (03 e 07)
-  carregam com as ultimas tarefas recusadas.
+  carregam com as ultimas tarefas recusadas; a inclusao e as edicoes durante a
+  simulacao (RM e EDF, varias CPUs, tarefa concluida, atomicidade) em
+  `src/core/simulator.edit.schedulability.test.ts`.
 
 ### REQ-13: Servidores BS, PS, DS e SS
 
@@ -273,9 +280,10 @@ capitulo 2.8.1 (apoio). O SS segue DEC-57.
 - Servidores nao contam para o termino; requisicao esperando reposicao e
   atividade futura, nao bloqueio (DEC-49). A edicao recusa, com motivo em
   portugues, alterar ingresso, duracao, periodo, prazo ou estado de servidor,
-  exclui-lo, incluir tarefa com ID de servidor ou periodo negativo e forcar
-  requisicao; a cor segue editavel e suspender uma requisicao a tira da oferta
-  sem soltar o servidor (DEC-56 item 9).
+  exclui-lo, incluir tarefa com ID de servidor e forcar requisicao; incluir
+  aperiodica (periodo 0) e esporadica (periodo negativo, com instantes) e
+  aceito e passa pelo teste (DEC-59); a cor segue editavel e suspender uma
+  requisicao a tira da oferta sem soltar o servidor (DEC-56 item 9).
 - Aceitacao: as figuras 2.14 (BS), 2.15 (PS), 2.16 (DS) e 2.17 (SS) do
   capitulo, em versao inteira, conferidas tick a tick; o exemplo do professor
   roda ate o fim sem inconsistencia, com as requisicoes atendidas por `sS1` e
@@ -287,8 +295,7 @@ capitulo 2.8.1 (apoio). O SS segue DEC-57.
   `src/core/servers.figures.test.ts`,
   `src/core/simulator.servers.edit.test.ts`, `src/core/consistency.test.ts` e
   `src/main/projectBExample.test.ts`.
-- Fora desta fatia: Gantt, legenda, SVG e inspecao dos servidores, e o teste
-  de escalonabilidade na edicao.
+- Fora desta fatia: Gantt, legenda, SVG e inspecao dos servidores.
 
 ## Questoes abertas antes das entregas afetadas
 
