@@ -7,9 +7,10 @@ import {
     type ConfigIssue,
 } from './config';
 import { DEFAULT_CONFIG, type TaskDefinition } from './domain';
+import { withDerivedShape } from './taskKind';
 
 function task(overrides: Partial<TaskDefinition> = {}): TaskDefinition {
-    return {
+    return withDerivedShape({
         id: '1',
         color: 'F0E0D0',
         arrival: 0,
@@ -18,7 +19,7 @@ function task(overrides: Partial<TaskDefinition> = {}): TaskDefinition {
         deadline: 5,
         rawEvents: '',
         ...overrides,
-    };
+    });
 }
 
 function config(overrides: Partial<ConfigInput> = {}): ConfigInput {
@@ -351,5 +352,30 @@ describe('requireValidConfig', () => {
         expect((error as ConfigValidationError).issues).toEqual(
             issuesOf(input),
         );
+    });
+});
+
+describe('validateConfig: derived task type (DEC-53)', () => {
+    it('stores the type of each task on the validated copy', () => {
+        const result = validateConfig(
+            config({
+                tasks: [
+                    task({ id: '1' }),
+                    task({ id: ' ps2 ', color: '000001' }),
+                ],
+            }),
+        );
+        expect(result.ok).toBe(true);
+        if (!result.ok) return;
+        expect(result.config.tasks[0]).toMatchObject({
+            kind: 'periodic',
+            serverKind: null,
+            events: [],
+        });
+        expect(result.config.tasks[1]).toMatchObject({
+            id: 'ps2',
+            kind: 'server',
+            serverKind: 'PS',
+        });
     });
 });

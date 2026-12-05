@@ -2,7 +2,7 @@ import { validateConfig, type ConfigIssue } from '../../../core/config';
 import {
     DEFAULT_TASK_PERIOD,
     type SystemConfig,
-    type TaskDefinition,
+    type TaskInput,
     type TaskId,
 } from '../../../core/domain';
 import { sameTaskId, suggestTaskId } from '../../../core/taskId';
@@ -101,8 +101,8 @@ export function saveTask(
         replacing === null
             ? config.tasks.length
             : config.tasks.findIndex((task) => sameTaskId(task.id, replacing));
-    const previous = config.tasks[index] as TaskDefinition | undefined;
-    const task: TaskDefinition = {
+    const previous = config.tasks[index] as TaskInput | undefined;
+    const task: TaskInput = {
         ...values,
         rawEvents: previous?.rawEvents ?? '',
     };
