@@ -133,8 +133,7 @@ export function validateConfig(input: ConfigInput): ConfigResult {
         const periodValid = checkPeriod(issues, task.period, taskIndex);
         const shape = deriveTaskShape(task);
         const noDeadlineAllowed =
-            periodValid &&
-            (shape.kind === 'aperiodic' || shape.kind === 'sporadic');
+            shape.kind === 'aperiodic' || shape.kind === 'sporadic';
         const numbersValid = [
             checkInteger(issues, 'arrival', task.arrival, taskIndex),
             checkInteger(issues, 'duration', task.duration, taskIndex),
