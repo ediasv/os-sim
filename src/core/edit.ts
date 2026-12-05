@@ -406,6 +406,14 @@ function editableTask(
     if (unknown !== undefined) return unknown;
     const concluded = refuseIfConcluded(context, taskId, target);
     if (concluded !== undefined) return concluded;
+    // Servers keep their budget and replenishment phase from the definition
+    // they were created with; editing it would leave that state stale (DEC-56).
+    if (target.definitions[taskId].kind === 'server') {
+        return {
+            ok: false,
+            reason: `A tarefa ${taskId} é um servidor; suas características ainda não podem ser editadas.`,
+        };
+    }
     const live = context.state.tasks.find((t) => t.definition.id === taskId);
     if (live !== undefined) return { ok: true, tcb: live };
     // A task included earlier in this tick has no control block yet; until

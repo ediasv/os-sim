@@ -10,6 +10,7 @@
  * order ever decides.
  */
 import type { AlgorithmId } from './domain';
+import { ascending } from './helpers/ascending';
 import type {
     PolicyCandidate,
     PolicyDecision,
@@ -19,11 +20,6 @@ import type {
 
 /** Lower value means higher priority. */
 type PriorityKey = (candidate: PolicyCandidate) => number;
-
-/** Orders lower values first; compares instead of subtracting, see below. */
-function ascending(a: number, b: number): number {
-    return a < b ? -1 : a > b ? 1 : 0;
-}
 
 /**
  * Priority, then A.4.3 in order (DEC-16): the job that was running before the

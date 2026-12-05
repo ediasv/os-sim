@@ -19,6 +19,7 @@ import type {
     TaskDefinition,
     TaskId,
 } from './domain';
+import { ascending } from './helpers/ascending';
 import { freezeCopy } from './helpers/freezeCopy';
 import { key } from './helpers/key';
 import type { SchedulingPolicy, ServerPriority } from './policy';
@@ -66,12 +67,19 @@ export function hasServers(state: DeepReadonly<SimulationState>): boolean {
 export function canServeRequests(
     state: DeepReadonly<SimulationState>,
 ): boolean {
-    return state.tasks.some(
-        (tcb) =>
-            tcb.definition.kind === 'server' &&
-            tcb.definition.serverKind !== 'SS' &&
-            tcb.status !== 'suspended' &&
-            tcb.status !== 'concluded',
+    return state.tasks.some(canOfferRequests);
+}
+
+/**
+ * Whether one task is a server that can still offer requests: a BS, PS or DS
+ * that is not suspended or concluded. A request bound to it can run only then.
+ */
+export function canOfferRequests(tcb: DeepReadonly<TaskControlBlock>): boolean {
+    return (
+        tcb.definition.kind === 'server' &&
+        tcb.definition.serverKind !== 'SS' &&
+        tcb.status !== 'suspended' &&
+        tcb.status !== 'concluded'
     );
 }
 
@@ -160,7 +168,6 @@ export function recordExhausted(
  * input, since the sort is stable.
  */
 function queueOrder(a: DeepReadonly<Job>, b: DeepReadonly<Job>): number {
-    const ascending = (x: number, y: number) => (x < y ? -1 : x > y ? 1 : 0);
     return (
         ascending(a.absoluteDeadline, b.absoluteDeadline) ||
         ascending(a.activation, b.activation) ||

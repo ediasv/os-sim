@@ -625,11 +625,20 @@ export class Simulator {
      */
     private dispatch(): void {
         const eligible = findEligibleJobs(this.state);
+        const withServers = hasServers(this.state);
+        const isRequest = (ref: JobRef) =>
+            withServers && isRequestTask(this.findTask(ref.taskId)!.definition);
         // Forced current jobs bypass policy selection, without reserving idle
-        // CPUs for forced tasks whose next activation has not arrived yet.
+        // CPUs for forced tasks whose next activation has not arrived yet. A
+        // forced request is not one of them while a server exists: it goes
+        // through the server offer like any request, keeping its binding (DEC-56).
         const forcedIds = new Set(
             this.state.tasks
-                .filter((tcb) => tcb.status === 'forced')
+                .filter(
+                    (tcb) =>
+                        tcb.status === 'forced' &&
+                        !(withServers && isRequestTask(tcb.definition)),
+                )
                 .map((tcb) => tcb.definition.id),
         );
         const forced = eligible.filter((ref) => forcedIds.has(ref.taskId));
@@ -646,9 +655,6 @@ export class Simulator {
                 `No scheduling policy is registered for algorithm ${this.state.config.algorithm}.`,
             );
         }
-        const withServers = hasServers(this.state);
-        const isRequest = (ref: JobRef) =>
-            withServers && isRequestTask(this.findTask(ref.taskId)!.definition);
         const offer = withServers
             ? offerRequests(this.state, remaining.filter(isRequest), policy)
             : { offers: [], discards: [] };

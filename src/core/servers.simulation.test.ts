@@ -10,6 +10,7 @@ import { findInconsistencies } from './consistency';
 import { createSimulator } from './createSimulator';
 import { DEFAULT_CONFIG, type AlgorithmId } from './domain';
 import type { Simulator } from './simulator';
+import { EditRefusal } from './refusal';
 
 type Line = [
     id: string,
@@ -548,6 +549,55 @@ describe('the state stays consistent at every step', () => {
                 );
             }
             expect(sim.getProgress().kind).toBe('finished');
+        },
+    );
+});
+
+describe('forced requests next to a server (DEC-56)', () => {
+    it('lets the server offer a forced request instead of throwing on dispatch', () => {
+        const sim = build('RM', [
+            ['DS1', 0, 2, 10, 10],
+            ['a', 0, 1, 0, 0],
+        ]);
+        sim.edit([{ kind: 'taskState', taskId: 'a', state: 'forced' }]);
+        expect(sim.runAll().kind).toBe('completed');
+        const snapshot = sim.getLatestSnapshot();
+        expect(findInconsistencies(snapshot)).toEqual([]);
+        expect(ticksOf(snapshot, 'a')).toEqual([0]);
+        expect(snapshot.tasks[1].jobs[0].servedBy).toBe('DS1');
+    });
+});
+
+describe('a request bound to a suspended server (B.1.1)', () => {
+    it('ends the run as blocked instead of running on while another server is active', () => {
+        const sim = build('RM', [
+            ['DS1', 0, 1, 5, 5],
+            ['PS1', 0, 1, 10, 10],
+            ['a', 0, 3, 0, 0],
+        ]);
+        sim.tick();
+        sim.edit([{ kind: 'taskState', taskId: 'DS1', state: 'suspended' }]);
+        const result = sim.runAll({ maxSteps: 50 });
+        expect(result.kind).toBe('blocked');
+    });
+});
+
+describe('server definitions are not edited yet', () => {
+    it.each([
+        { kind: 'taskPeriod', taskId: 'DS1', period: 7 },
+        { kind: 'taskArrival', taskId: 'DS1', arrival: 2 },
+    ] as const)(
+        'refuses $kind on a server instead of leaving its budget stale',
+        (item) => {
+            const sim = build('RM', [
+                ['DS1', 0, 3, 10, 10],
+                ['a', 0, 1, 0, 0],
+            ]);
+            expect(() => sim.edit([item])).toThrow(EditRefusal);
+            expect(sim.getCurrentSnapshot().tasks[0].definition).toMatchObject({
+                period: 10,
+                arrival: 0,
+            });
         },
     );
 });
