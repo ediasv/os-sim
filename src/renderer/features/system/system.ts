@@ -282,8 +282,12 @@ export function projectSystem(
                     ),
             };
         });
+    // A concluded task never asks for the CPU again, so it leaves the sum, as
+    // the edit stage counts it (B.3, DEC-59).
     const { value, terms } = utilizationOf(
-        snapshot.tasks.map((tcb) => tcb.definition),
+        snapshot.tasks
+            .filter((tcb) => tcb.status !== 'concluded')
+            .map((tcb) => tcb.definition),
     );
 
     return {
