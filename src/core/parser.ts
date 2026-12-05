@@ -36,7 +36,11 @@ const TASK_FORMAT = [
 export type ConfigParseField = FileFieldLabel | 'cabecalho' | 'tarefa';
 
 /** Origin of a diagnostic exposed by the configuration load boundary. */
-export type ConfigDiagnosticOrigin = 'syntax' | 'core' | 'bs-ignored-field';
+export type ConfigDiagnosticOrigin =
+    | 'syntax'
+    | 'core'
+    | 'bs-ignored-field'
+    | 'schedulability';
 
 /** Whether `value` is an actual field value or intentionally absent. */
 export type ConfigDiagnosticValueKind = 'received' | 'missing' | 'combined';

@@ -20,12 +20,16 @@ afirma que os modulos planejados ja existem.
 - [Carregamento](../src/core/loadConfig.ts): `loadConfig` envia ao
   `validateConfig` somente arquivo sem erros de sintaxe e acrescenta linha e
   campo aos problemas do nucleo, cujas mensagens ja citam o valor (DEC-19); nao repete regras
-  semanticas. Depois da validacao, avisa os campos ignorados de servidor BS,
-  devolvendo `warnings` so no sucesso (DEC-53; o periodo padrao de DEC-29
-  deixou de existir na carga).
+  semanticas. Depois da validacao, avisa os campos ignorados de servidor BS e
+  aplica o teste de escalonabilidade tarefa por tarefa, devolvendo `warnings`
+  so no sucesso (DEC-53, DEC-54; o periodo padrao de DEC-29 deixou de existir
+  na carga).
 - [Tipos de tarefa](../src/core/taskKind.ts): classifica a linha (servidor,
   periodica, aperiodica, esporadica) e le os instantes das esporadicas; usado
   pelo validador e pela edicao (DEC-53).
+- [Escalonabilidade](../src/core/schedulability.ts): utilizacao, teto e
+  admissao de uma tarefa, funcoes puras compartilhadas pela carga e, depois,
+  pela edicao (DEC-54).
 
 - [Snapshot](../src/core/snapshot.ts): estado inicial e copia profunda congelada.
 - [Consistencia](../src/core/consistency.ts): `findInconsistencies` confere os
@@ -885,7 +889,9 @@ curto com o motivo, e seu ID nao e reutilizado. Data inicial dos registros:
 
 ### DEC-26: Sem testes de escalonabilidade
 
-- Estado: aceita em 2026-10-24 (decidida pelo usuario na #22). Requisitos:
+- Estado: aceita em 2026-10-24 (decidida pelo usuario na #22); **revogada por
+  DEC-54** (proposta, 2026-12-03): o enunciado v0.7 exige o teste no Projeto B
+  (B.3). Vale como historico do Projeto A. Requisitos:
   REQ-07; afeta a apresentacao (REQ-09, REQ-10).
 - Decisao:
     1. O simulador nao calcula nem exibe utilizacao, limite de RM
@@ -2391,7 +2397,52 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
 - Alternativas descartadas: tipo derivado em cada uso (espalha a leitura do
   ID); campos opcionais na definicao (permitiria `kind` ausente e `maxJobs`
   indefinido); manter o periodo padrao (contraria B.1.2).
-- Consequencias: o demo 06 virou `06-aperiodica-periodo-zero.txt`; o aviso de
-  carga da interface passou a se chamar "Avisos na carga do arquivo". O teste
-  de escalonabilidade (REQ-12) ainda nao existe nesta fatia.
-  DEFAULT_TASK_PERIOD permanece so para tarefa nova nas telas.
+- Consequencias: demos 03 e 07 deixam de carregar completas (DEC-54); o
+  demo 06 virou `06-aperiodica-periodo-zero.txt`; o aviso de carga da
+  interface passou a se chamar "Avisos na carga do arquivo" porque reune os
+  avisos de BS e de recusa. DEFAULT_TASK_PERIOD permanece so para tarefa nova
+  nas telas.
+
+### DEC-54: Teste de escalonabilidade
+
+- Estado: proposta em 2026-12-03 (primeira fatia do Projeto B; aguarda
+  aprovacao do usuario). Requisitos: REQ-12, REQ-07. Fonte: enunciado v0.7
+  (B.3), professor (teto do algoritmo vezes o numero de CPUs) e capitulo 2.3.2
+  (garantia dinamica). Revoga DEC-26.
+- Decisao:
+    1. `schedulability.ts` (puro): `utilizationOf` soma `C/P` das periodicas e
+       dos servidores PS, DS e SS; BS nao soma; esporadica soma `C/|periodo|`
+       so se nao ha servidor no conjunto; aperiodica nao soma. `terms` conta
+       os termos somados (BS nao conta). `utilizationCeiling`: EDF `m`; RM
+       `m * n * (2^(1/n) - 1)`; sem termos o teto e `m` e tudo passa.
+       `admitTask` testa uma tarefa contra as ja aceitas, recalculando a soma
+       do conjunto inteiro (um servidor que chega depois libera uma
+       esporadica ja contada) e comparando com tolerancia de 1e-9 para que uma
+       soma exatamente igual ao teto nao seja recusada por arredondamento.
+    2. A regra das esporadicas e uma constante,
+       `SPORADIC_COUNTS_WITH_SERVER` (proposta: `false`, a esporadica atendida
+       por servidor esta coberta por ele; so assim o exemplo do professor
+       passa, U = 0,667 contra 1,2 com `C/min`). Pendente com o professor; a
+       troca e mudar essa linha.
+    3. Na carga, `loadConfig` valida o arquivo inteiro e depois admite as
+       tarefas na ordem, cada uma contra as aceitas ate ali: a recusada nao
+       entra no `config`, nem no mapa de linhas, e as demais seguem. Cada
+       recusa e um aviso `origin: 'schedulability'` com linha, campo `tarefa`
+       e `schedulabilityRefusalMessage` (U antes, U com a tarefa, teto,
+       algoritmo e CPUs; "o teste e suficiente, nao exato"), reutilizavel pela
+       edicao como `EditRefusal`.
+    4. Ordem: a admissao e por tarefa e usa so as aceitas, mas "ha servidor"
+       vale para o arquivo inteiro (qualquer linha de servidor valida), entao
+       uma esporadica listada antes de um servidor e julgada como se listada
+       depois (corrigido apos a primeira fatia, que avaliava na ordem do
+       arquivo). As demais tarefas continuam testadas na ordem do arquivo,
+       como o enunciado ("a medida que sao carregadas").
+- Alternativas descartadas: recusar o arquivo inteiro (A.3.3.7 trata arquivo
+  valido que nao carrega como falha grave); testar so no fim (nao diz qual
+  tarefa passou do teto); contar BS como termo (reduziria o teto RM sem
+  haver capacidade).
+- Consequencias: cenarios de sobrecarga da Parte A (demos 03 e 07) carregam
+  com as ultimas tarefas recusadas; os testes dessas demos rodam o motor sobre
+  o arquivo sem o teste (`parseConfig` + `requireValidConfig`) para manter a
+  conferencia da perda de prazo. A inclusao e edicao durante a simulacao e a
+  exibicao de U e do teto ficam para a fatia de edicao e interface.
