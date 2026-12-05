@@ -9,6 +9,7 @@ import {
     projectFutureJob,
     projectInspection,
 } from './inspection';
+import { withDerivedShape } from '../../../core/taskKind';
 
 function snapshot(): SimulationState {
     return {
@@ -18,7 +19,7 @@ function snapshot(): SimulationState {
             quantum: 5,
             cpuCount: 1,
             tasks: [
-                {
+                withDerivedShape({
                     id: '1',
                     color: 'F0E0D0',
                     arrival: 0,
@@ -26,8 +27,8 @@ function snapshot(): SimulationState {
                     period: 5,
                     deadline: 4,
                     rawEvents: '',
-                },
-                {
+                }),
+                withDerivedShape({
                     id: '2',
                     color: 'D0E0F0',
                     arrival: 0,
@@ -35,13 +36,13 @@ function snapshot(): SimulationState {
                     period: 0,
                     deadline: 2,
                     rawEvents: '',
-                },
+                }),
             ],
         },
         tasks: [
             {
                 status: 'ready',
-                definition: {
+                definition: withDerivedShape({
                     id: '1',
                     color: 'F0E0D0',
                     arrival: 0,
@@ -49,7 +50,7 @@ function snapshot(): SimulationState {
                     period: 5,
                     deadline: 4,
                     rawEvents: '',
-                },
+                }),
                 nextActivation: 10,
                 jobs: [
                     {
@@ -78,7 +79,7 @@ function snapshot(): SimulationState {
             },
             {
                 status: 'ready',
-                definition: {
+                definition: withDerivedShape({
                     id: '2',
                     color: 'D0E0F0',
                     arrival: 0,
@@ -86,7 +87,7 @@ function snapshot(): SimulationState {
                     period: 0,
                     deadline: 2,
                     rawEvents: '',
-                },
+                }),
                 nextActivation: null,
                 jobs: [
                     {
@@ -235,15 +236,16 @@ describe('concluded tasks in the inspection', () => {
 });
 
 describe('inspection of edited tasks (#37, FE-09, DEC-37)', () => {
-    const definition = (id: string, duration: number, period: number) => ({
-        id,
-        color: id === '1' ? 'F0E0D0' : id === '2' ? 'D0E0F0' : 'E0F0D0',
-        arrival: 0,
-        duration,
-        period,
-        deadline: id === '3' ? 2 : id === '1' ? 3 : 10,
-        rawEvents: '',
-    });
+    const definition = (id: string, duration: number, period: number) =>
+        withDerivedShape({
+            id,
+            color: id === '1' ? 'F0E0D0' : id === '2' ? 'D0E0F0' : 'E0F0D0',
+            arrival: 0,
+            duration,
+            period,
+            deadline: id === '3' ? 2 : id === '1' ? 3 : 10,
+            rawEvents: '',
+        });
 
     /** Task 1 runs late with a job pending behind it, 2 is forced, 3 is suspended. */
     function edited() {

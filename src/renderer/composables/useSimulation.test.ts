@@ -6,13 +6,14 @@ import type { SchedulingPolicy } from '../../core/policy';
 import { Simulator } from '../../core/simulator';
 import { currentError, dismissError } from '../errors';
 import { useSimulation } from './useSimulation';
+import { withDerivedShape } from '../../core/taskKind';
 
 const oneTask: SystemConfig = {
     algorithm: 'RM',
     quantum: 5,
     cpuCount: 1,
     tasks: [
-        {
+        withDerivedShape({
             id: '1',
             color: 'F0E0D0',
             arrival: 0,
@@ -20,7 +21,7 @@ const oneTask: SystemConfig = {
             period: 5,
             deadline: 5,
             rawEvents: '',
-        },
+        }),
     ],
 };
 

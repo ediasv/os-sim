@@ -12,7 +12,14 @@ import { Simulator } from './simulator';
 import { createInitialState } from './snapshot';
 
 const aperiodic: Omit<TaskDefinition, 'id' | 'color' | 'arrival' | 'duration'> =
-    { period: 0, deadline: 10, rawEvents: '' };
+    {
+        period: 0,
+        deadline: 10,
+        rawEvents: '',
+        kind: 'aperiodic',
+        serverKind: null,
+        events: [],
+    };
 
 const firstAvailable: SchedulingPolicy = {
     select: (view) => ({

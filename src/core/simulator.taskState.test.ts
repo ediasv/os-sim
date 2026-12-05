@@ -8,20 +8,22 @@ import {
 import { createSimulator } from './createSimulator';
 import { findInconsistencies } from './consistency';
 import type { Simulator } from './simulator';
+import { withDerivedShape } from './taskKind';
 
 const task = (
     id = '1',
     changes: Partial<TaskDefinition> = {},
-): TaskDefinition => ({
-    id,
-    color: id === '1' ? '112233' : '445566',
-    arrival: 0,
-    duration: 5,
-    period: 2,
-    deadline: 3,
-    rawEvents: '',
-    ...changes,
-});
+): TaskDefinition =>
+    withDerivedShape({
+        id,
+        color: id === '1' ? '112233' : '445566',
+        arrival: 0,
+        duration: 5,
+        period: 2,
+        deadline: 3,
+        rawEvents: '',
+        ...changes,
+    });
 /** A later task of its own, so ticks stay possible after task 1 is concluded or suspended (DEC-49, DEC-52). */
 const keepAlive = () =>
     task('2', { duration: 50, period: 0, deadline: 100, arrival: 5 });

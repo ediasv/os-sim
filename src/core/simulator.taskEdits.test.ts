@@ -3,20 +3,22 @@ import { DEFAULT_CONFIG, type TaskDefinition } from './domain';
 import { createSimulator } from './createSimulator';
 import { findInconsistencies } from './consistency';
 import { EditRefusal } from './refusal';
+import { withDerivedShape } from './taskKind';
 
 const task = (
     id = '1',
     changes: Partial<TaskDefinition> = {},
-): TaskDefinition => ({
-    id,
-    color: id === '1' ? '112233' : '445566',
-    arrival: 0,
-    duration: 5,
-    period: 2,
-    deadline: 3,
-    rawEvents: '',
-    ...changes,
-});
+): TaskDefinition =>
+    withDerivedShape({
+        id,
+        color: id === '1' ? '112233' : '445566',
+        arrival: 0,
+        duration: 5,
+        period: 2,
+        deadline: 3,
+        rawEvents: '',
+        ...changes,
+    });
 const make = () => createSimulator({ ...DEFAULT_CONFIG, tasks: [task()] });
 
 describe('task color edit in the engine', () => {

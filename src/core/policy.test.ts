@@ -14,8 +14,9 @@ import {
     type SchedulingPolicy,
 } from './policy';
 import { createInitialState, takeSnapshot } from './snapshot';
+import { withDerivedShape } from './taskKind';
 
-const first: TaskDefinition = {
+const first: TaskDefinition = withDerivedShape({
     id: '1',
     color: 'F0E0D0',
     arrival: 0,
@@ -23,7 +24,7 @@ const first: TaskDefinition = {
     period: 5,
     deadline: 5,
     rawEvents: '',
-};
+});
 const second: TaskDefinition = {
     ...first,
     id: '2',

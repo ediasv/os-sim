@@ -37,11 +37,13 @@ import type {
     TaskControlBlock,
     TaskDefinition,
     TaskId,
+    TaskInput,
     TaskStatus,
 } from './domain';
 import type { EditItemRefusal } from './refusal';
 import { createTcb } from './snapshot';
 import { sameTaskId, suggestTaskId, validateTaskId } from './taskId';
+import { withDerivedShape } from './taskKind';
 
 /**
  * A task to include: a `TaskDefinition` without the raw event list, which
@@ -52,8 +54,8 @@ import { sameTaskId, suggestTaskId, validateTaskId } from './taskId';
  * and never used before, even by a removed task.
  */
 export type NewTask = Readonly<
-    Omit<TaskDefinition, 'id' | 'rawEvents' | 'period' | 'color'> &
-        Partial<Pick<TaskDefinition, 'id' | 'period' | 'color'>>
+    Omit<TaskInput, 'id' | 'rawEvents' | 'period' | 'color'> &
+        Partial<Pick<TaskInput, 'id' | 'period' | 'color'>>
 >;
 
 /** One change the user asks for. */
@@ -278,10 +280,15 @@ function checkTaskField(
             };
         }
     }
-    const definition = Object.freeze({
-        ...edited,
-        ...(field === 'color' ? { color: String(value).toUpperCase() } : {}),
-    }) as TaskDefinition;
+    // The type is derived again because a period edit can change it (DEC-53).
+    const definition = Object.freeze(
+        withDerivedShape({
+            ...edited,
+            ...(field === 'color'
+                ? { color: String(value).toUpperCase() }
+                : {}),
+        }),
+    );
     return { ok: true, definition };
 }
 
@@ -600,7 +607,7 @@ function includeTask(
         );
     }
     const known = liveDefinitions(target, context);
-    const definition: TaskDefinition = {
+    const definition: TaskInput = {
         id,
         color:
             input.color === undefined

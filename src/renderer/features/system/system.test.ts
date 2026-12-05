@@ -5,9 +5,10 @@ import { describe, expect, it } from 'vitest';
 import { CpuEventSequenceError } from '../../../core/cpuOff';
 import type { SimulationState } from '../../../core/domain';
 import { projectSystem } from './system';
+import { withDerivedShape } from '../../../core/taskKind';
 
 function task(id: string, period: number, duration: number, deadline: number) {
-    return {
+    return withDerivedShape({
         id,
         color: 'F0E0D0',
         arrival: 0,
@@ -15,7 +16,7 @@ function task(id: string, period: number, duration: number, deadline: number) {
         period,
         deadline,
         rawEvents: '',
-    };
+    });
 }
 
 /**

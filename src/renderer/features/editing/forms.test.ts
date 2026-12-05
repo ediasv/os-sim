@@ -11,16 +11,18 @@ import {
     toTaskDraft,
     type FormField,
 } from './forms';
+import { withDerivedShape } from '../../../core/taskKind';
 
-const definition = (id: string, arrival: number, period: number) => ({
-    id,
-    color: id === '1' ? 'F0E0D0' : 'D0E0F0',
-    arrival,
-    duration: 3,
-    period,
-    deadline: 6,
-    rawEvents: '',
-});
+const definition = (id: string, arrival: number, period: number) =>
+    withDerivedShape({
+        id,
+        color: id === '1' ? 'F0E0D0' : 'D0E0F0',
+        arrival,
+        duration: 3,
+        period,
+        deadline: 6,
+        rawEvents: '',
+    });
 
 /** Task 1 already activated; task 2 arrives at tick 5. */
 function tasks(

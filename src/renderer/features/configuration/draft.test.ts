@@ -9,9 +9,10 @@ import {
     saveTask,
     suggestColor,
 } from './draft';
+import { withDerivedShape } from '../../../core/taskKind';
 
 function task(id: string, color: string, extra = {}): TaskDefinition {
-    return {
+    return withDerivedShape({
         id,
         color,
         arrival: 0,
@@ -20,7 +21,7 @@ function task(id: string, color: string, extra = {}): TaskDefinition {
         deadline: 10,
         rawEvents: '',
         ...extra,
-    };
+    });
 }
 
 const withTasks = (...tasks: TaskDefinition[]): SystemConfig => ({

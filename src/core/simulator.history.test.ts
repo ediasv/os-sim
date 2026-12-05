@@ -10,17 +10,19 @@ import { rmPolicy } from './policies';
 import { SnapshotHistory } from './history';
 import { Simulator } from './simulator';
 import { deepCopy } from './helpers/deepCopy';
+import { withDerivedShape } from './taskKind';
 
 // Residual ties recur, so the draw state changes many times along the run.
-const tied = (id: string, color: string): TaskDefinition => ({
-    id,
-    color,
-    arrival: 0,
-    duration: 1,
-    period: 4,
-    deadline: 4,
-    rawEvents: '',
-});
+const tied = (id: string, color: string): TaskDefinition =>
+    withDerivedShape({
+        id,
+        color,
+        arrival: 0,
+        duration: 1,
+        period: 4,
+        deadline: 4,
+        rawEvents: '',
+    });
 const config: SystemConfig = {
     ...DEFAULT_CONFIG,
     cpuCount: 1,
@@ -37,15 +39,16 @@ const job = (
     arrival: number,
     duration: number,
     period: number,
-): TaskDefinition => ({
-    id,
-    color,
-    arrival,
-    duration,
-    period,
-    deadline: period,
-    rawEvents: '',
-});
+): TaskDefinition =>
+    withDerivedShape({
+        id,
+        color,
+        arrival,
+        duration,
+        period,
+        deadline: period,
+        rawEvents: '',
+    });
 const partialConfig: SystemConfig = {
     ...DEFAULT_CONFIG,
     quantum: 2,

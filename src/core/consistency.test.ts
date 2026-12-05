@@ -8,8 +8,9 @@ import {
     type TaskDefinition,
 } from './domain';
 import { createInitialState, takeSnapshot } from './snapshot';
+import { withDerivedShape } from './taskKind';
 
-const definition: TaskDefinition = {
+const definition: TaskDefinition = withDerivedShape({
     id: '1',
     color: 'F0E0D0',
     arrival: 0,
@@ -17,7 +18,7 @@ const definition: TaskDefinition = {
     period: 5,
     deadline: 5,
     rawEvents: '',
-};
+});
 
 function job(overrides: Partial<Job> = {}): Job {
     return {
@@ -460,8 +461,8 @@ describe('forced limit and finished tasks', () => {
         const state = createInitialState({
             ...DEFAULT_CONFIG,
             tasks: [
-                { ...definition, period: 0 },
-                { ...definition, id: '2', period: 0 },
+                withDerivedShape({ ...definition, period: 0 }),
+                withDerivedShape({ ...definition, id: '2', period: 0 }),
             ],
         });
         state.tasks[0].jobs.push(

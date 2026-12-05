@@ -5,17 +5,19 @@ import { DEFAULT_CONFIG, type TaskDefinition } from './domain';
 import type { EditItem } from './edit';
 import { EditRefusal } from './refusal';
 import type { Simulator } from './simulator';
+import { withDerivedShape } from './taskKind';
 
-const task = (id: string, changes: Partial<TaskDefinition> = {}) => ({
-    id,
-    color: `00000${id}`,
-    arrival: 0,
-    duration: 2,
-    period: 5,
-    deadline: 5,
-    rawEvents: '',
-    ...changes,
-});
+const task = (id: string, changes: Partial<TaskDefinition> = {}) =>
+    withDerivedShape({
+        id,
+        color: `00000${id}`,
+        arrival: 0,
+        duration: 2,
+        period: 5,
+        deadline: 5,
+        rawEvents: '',
+        ...changes,
+    });
 /** Task 1 runs from tick 0; task 2 arrives only at tick 10. */
 const make = (cpuCount = 1) =>
     createSimulator({

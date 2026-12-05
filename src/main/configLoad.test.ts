@@ -11,6 +11,7 @@ import type { SystemConfig } from '../core/domain';
 import { loadConfig, type ConfigLoadResult } from '../core/loadConfig';
 import type { ConfigFileResult } from '../shared/configFile';
 import { MAX_CONFIG_BYTES, openConfigFile, readConfigFile } from './configFile';
+import { withDerivedShape } from '../core/taskKind';
 
 const CANONICAL = 'EDF;3;2\n1;ABCDEF;0;2;5;7\n2;00FF00;1;1;4;4;ML1:3;MU1:4\n';
 
@@ -19,7 +20,7 @@ const EXPECTED: SystemConfig = {
     quantum: 3,
     cpuCount: 2,
     tasks: [
-        {
+        withDerivedShape({
             id: '1',
             color: 'ABCDEF',
             arrival: 0,
@@ -27,8 +28,8 @@ const EXPECTED: SystemConfig = {
             period: 5,
             deadline: 7,
             rawEvents: '',
-        },
-        {
+        }),
+        withDerivedShape({
             id: '2',
             color: '00FF00',
             arrival: 1,
@@ -36,7 +37,7 @@ const EXPECTED: SystemConfig = {
             period: 4,
             deadline: 4,
             rawEvents: 'ML1:3;MU1:4',
-        },
+        }),
     ],
 };
 

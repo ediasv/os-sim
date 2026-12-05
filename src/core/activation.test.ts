@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { activateDueJobs } from './activation';
 import { DEFAULT_CONFIG, type TaskDefinition } from './domain';
 import { createInitialState } from './snapshot';
+import { withDerivedShape } from './taskKind';
 
-const definition: TaskDefinition = {
+const definition: TaskDefinition = withDerivedShape({
     id: '1',
     color: 'F0E0D0',
     arrival: 0,
@@ -11,7 +12,7 @@ const definition: TaskDefinition = {
     period: 2,
     deadline: 4,
     rawEvents: '',
-};
+});
 
 function stateFor(task: TaskDefinition) {
     return createInitialState({ ...DEFAULT_CONFIG, tasks: [task] });

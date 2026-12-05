@@ -4,7 +4,7 @@ import {
     type ConfigInput,
     type FileFieldLabel,
 } from './config';
-import type { TaskDefinition } from './domain';
+import type { TaskInput } from './domain';
 
 const HEADER_FIELDS = [
     'algorithm',
@@ -135,7 +135,7 @@ export function analyzeConfig(text: string): ConfigAnalysis {
         header = parseHeader(headerLine, issues);
     }
 
-    const tasks: TaskDefinition[] = [];
+    const tasks: TaskInput[] = [];
     const taskLineNumbers: number[] = [];
     const taskTexts: ConfigFieldTexts[] = [];
 
@@ -255,7 +255,7 @@ function parseHeader(
 }
 
 interface ParsedTask {
-    readonly task: TaskDefinition;
+    readonly task: TaskInput;
     readonly texts: ConfigFieldTexts;
 }
 

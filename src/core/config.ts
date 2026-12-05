@@ -8,17 +8,18 @@ import {
     MAX_PERIODIC_JOBS,
     type AlgorithmId,
     type SystemConfig,
-    type TaskDefinition,
+    type TaskInput,
 } from './domain';
 import { freezeCopy } from './helpers/freezeCopy';
 import { taskIdKey, validateTaskId } from './taskId';
+import { deriveTaskShape } from './taskKind';
 
 /** Configuration field an issue refers to, in the core's vocabulary. */
 export type ConfigField =
     | 'algorithm'
     | 'quantum'
     | 'cpuCount'
-    | keyof Omit<TaskDefinition, 'rawEvents'>;
+    | keyof Omit<TaskInput, 'rawEvents'>;
 
 /** One reason the configuration was rejected; `message` is shown to the user. */
 export interface ConfigIssue {
@@ -37,8 +38,10 @@ export interface ConfigIssue {
  * What `validateConfig` checks: a configuration whose algorithm is still the
  * text as written, so the core alone decides if it names a policy (DEC-19).
  */
-export type ConfigInput = Omit<SystemConfig, 'algorithm'> & {
+export type ConfigInput = Omit<SystemConfig, 'algorithm' | 'tasks'> & {
     readonly algorithm: string;
+    /** Task lines; the validator derives their type, so none is needed here (DEC-53). */
+    readonly tasks: readonly TaskInput[];
 };
 
 export type ConfigResult =
@@ -164,13 +167,19 @@ export function validateConfig(input: ConfigInput): ConfigResult {
             quantum: input.quantum,
             cpuCount: input.cpuCount,
             tasks: Object.freeze(
-                input.tasks.map((task) =>
-                    Object.freeze({
+                input.tasks.map((task) => {
+                    const normalized = {
                         ...task,
                         id: task.id.trim(),
                         color: task.color.toUpperCase(),
-                    }),
-                ),
+                    };
+                    const shape = deriveTaskShape(normalized);
+                    return Object.freeze({
+                        ...normalized,
+                        ...shape,
+                        events: Object.freeze(shape.events),
+                    });
+                }),
             ),
         }),
     };
@@ -256,7 +265,7 @@ function checkInteger(
  */
 function checkLastDeadline(
     issues: ConfigIssue[],
-    task: TaskDefinition,
+    task: TaskInput,
     taskIndex: number,
 ): void {
     const lastActivation =

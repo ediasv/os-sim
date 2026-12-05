@@ -14,6 +14,17 @@ export type AlgorithmId = 'RM' | 'EDF';
  */
 export type TaskId = string;
 
+/**
+ * What a task line is, derived once at loading (DEC-53) so the core never
+ * reinterprets the ID or the period afterwards: a server (B.2), a periodic
+ * task (period > 0), an aperiodic one (period 0, B.1.2) or a sporadic one
+ * (period < 0, B.1.3).
+ */
+export type TaskKind = 'periodic' | 'aperiodic' | 'sporadic' | 'server';
+
+/** Server types of Project B (B.2); BS is the background server. */
+export type ServerKind = 'BS' | 'PS' | 'DS' | 'SS';
+
 /** One task line of the configuration file (A.3.3), after validation. */
 export interface TaskDefinition {
     readonly id: TaskId;
@@ -29,7 +40,20 @@ export interface TaskDefinition {
     readonly deadline: number;
     /** Event list kept as written; Project A stores it and never runs it (A.3.3.5). */
     readonly rawEvents: string;
+    /** Derived from `id` and `period` by `deriveTaskShape` (DEC-53). */
+    readonly kind: TaskKind;
+    /** Server type when `kind` is `server`, else null. */
+    readonly serverKind: ServerKind | null;
+    /** Arrival instants of a sporadic task, relative to `arrival`; empty for the other kinds. */
+    readonly events: readonly number[];
 }
+
+/**
+ * A task line before the loader derives `kind`, `serverKind` and `events`:
+ * what the parser produces and what callers hand to `validateConfig`, which
+ * derives the rest so no caller can store a stale kind.
+ */
+export type TaskInput = Omit<TaskDefinition, 'kind' | 'serverKind' | 'events'>;
 
 /** System line of the configuration file plus its tasks. */
 export interface SystemConfig {

@@ -3,6 +3,7 @@ import type { Job, JobRef, TaskDefinition } from './domain';
 import { key } from './helpers/key';
 import { DEFAULT_POLICIES, edfPolicy, rmPolicy } from './policies';
 import type { PolicyCandidate, PolicyView } from './policy';
+import { withDerivedShape } from './taskKind';
 
 function task(
     id: string,
@@ -10,7 +11,7 @@ function task(
     deadline = 10,
     duration = 2,
 ): TaskDefinition {
-    return {
+    return withDerivedShape({
         id,
         color: '000000',
         arrival: 0,
@@ -18,7 +19,7 @@ function task(
         period,
         deadline,
         rawEvents: '',
-    };
+    });
 }
 
 function cand(

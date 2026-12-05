@@ -10,22 +10,24 @@ import { DEFAULT_POLICIES, rmPolicy } from './policies';
 import { type EditItem } from './edit';
 import { EditRefusal } from './refusal';
 import { Simulator } from './simulator';
+import { withDerivedShape } from './taskKind';
 
 const count = (cpuCount: number): EditItem => ({ kind: 'cpuCount', cpuCount });
 const ref = (taskId: string) => ({ taskId, index: 0 });
 const task = (
     id: string,
     changes: Partial<TaskDefinition> = {},
-): TaskDefinition => ({
-    id,
-    color: ['AABBCC', 'CCDDEE', '112233', '445566'][Number(id) - 1],
-    arrival: 0,
-    duration: 10,
-    period: 50,
-    deadline: 50,
-    rawEvents: '',
-    ...changes,
-});
+): TaskDefinition =>
+    withDerivedShape({
+        id,
+        color: ['AABBCC', 'CCDDEE', '112233', '445566'][Number(id) - 1],
+        arrival: 0,
+        duration: 10,
+        period: 50,
+        deadline: 50,
+        rawEvents: '',
+        ...changes,
+    });
 const config = (changes: Partial<SystemConfig> = {}): SystemConfig => ({
     ...DEFAULT_CONFIG,
     cpuCount: 4,
