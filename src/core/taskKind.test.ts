@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { deriveTaskShape, serverKindOf, withDerivedShape } from './taskKind';
+import {
+    deriveTaskShape,
+    parseSporadicEvents,
+    serverKindOf,
+    withDerivedShape,
+} from './taskKind';
 
 const line = (id: string, period: number, rawEvents = '') => ({
     id,
@@ -85,5 +90,48 @@ describe('withDerivedShape', () => {
             serverKind: 'DS',
             events: [],
         });
+    });
+});
+
+describe('parseSporadicEvents', () => {
+    it('reads integers relative to the arrival', () => {
+        expect(parseSporadicEvents('0,11,21,47', -10)).toEqual({
+            ok: true,
+            events: [0, 11, 21, 47],
+        });
+        expect(parseSporadicEvents(' 7 , 10 ,13', -3)).toEqual({
+            ok: true,
+            events: [7, 10, 13],
+        });
+    });
+
+    it('accepts a gap exactly equal to the minimum interval', () => {
+        expect(parseSporadicEvents('0,3,6', -3).ok).toBe(true);
+    });
+
+    it.each([
+        ['', /vazia/],
+        ['  ', /vazia/],
+        ['1,,3', /"" não é um inteiro/],
+        ['1,x', /"x" não é um inteiro/],
+        ['1.5', /"1.5" não é um inteiro/],
+        ['-2,5', /-2 é negativo/],
+        ['5,5', /estritamente crescentes; 5 vem depois de 5/],
+        ['9,4', /estritamente crescentes; 4 vem depois de 9/],
+        ['0,2', /distam 2, menos que o intervalo mínimo 3/],
+        ['0,99999999999999999999', /não é um inteiro/],
+    ])('refuses %j', (raw, reason) => {
+        const result = parseSporadicEvents(raw, -3);
+        expect(result.ok).toBe(false);
+        if (!result.ok) expect(result.reason).toMatch(reason);
+    });
+
+    it('accepts 100 instants and refuses 101', () => {
+        const list = (n: number) =>
+            Array.from({ length: n }, (_, i) => i * 3).join(',');
+        expect(parseSporadicEvents(list(100), -3).ok).toBe(true);
+        const result = parseSporadicEvents(list(101), -3);
+        expect(result).toMatchObject({ ok: false });
+        if (!result.ok) expect(result.reason).toMatch(/101 instantes.*100/);
     });
 });
