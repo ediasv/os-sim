@@ -243,7 +243,9 @@ requisicao esperando reposicao nao ser tratada como bloqueio.
   recusados com o motivo "nao suportado durante a simulacao; altere o
   arquivo e recarregue". O enunciado aceita recusa justificada.
 - Suspender uma requisicao presa a servidor a tira da oferta sem soltar o
-  servidor; forcar requisicao servida e recusado (furaria B.1.1).
+  servidor; suspender e retomar o proprio servidor sao aceitos, e forcar
+  requisicao servida e aceito: o servidor a oferece (#184). Forcar ou concluir
+  um servidor continua recusado (DEC-56).
 
 ## Empacotamento
 

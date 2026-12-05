@@ -121,16 +121,21 @@ describe('editing a server is refused with a reason', () => {
         expect(items[0].reason).toContain('esporádica');
     });
 
-    it('refuses to suspend, force or conclude a server', () => {
+    it('refuses to force or conclude a server, and accepts suspending and resuming it (#184)', () => {
         const sim = withServer();
-        for (const state of ['suspended', 'forced', 'concluded'] as const) {
+        for (const state of ['forced', 'concluded'] as const) {
             const { items } = refusal(sim, {
                 kind: 'taskState',
                 taskId: 'DS1',
                 state,
             });
-            expect(items[0].reason).toContain('mudar o estado');
+            expect(items[0].reason).toContain('forçar ou concluir servidor');
         }
+        expect(() =>
+            sim.edit([
+                { kind: 'taskState', taskId: 'DS1', state: 'suspended' },
+            ]),
+        ).not.toThrow();
         expect(() =>
             sim.edit([{ kind: 'taskState', taskId: 'DS1', state: 'ready' }]),
         ).not.toThrow();
@@ -146,14 +151,10 @@ describe('editing a server is refused with a reason', () => {
 });
 
 describe('editing requests when the system has servers', () => {
-    it('refuses to force a request, which would bypass the server budget', () => {
+    it('accepts forcing a request next to a server: the server offers it (#184)', () => {
         const sim = withServer();
-        const { items } = refusal(sim, {
-            kind: 'taskState',
-            taskId: 'a',
-            state: 'forced',
-        });
-        expect(items[0].reason).toContain('atendida por servidor');
+        sim.edit([{ kind: 'taskState', taskId: 'a', state: 'forced' }]);
+        expect(sim.getCurrentSnapshot().tasks[2].status).toBe('forced');
     });
 
     it('still forces a periodic task', () => {

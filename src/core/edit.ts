@@ -41,7 +41,6 @@ import type {
     TaskStatus,
 } from './domain';
 import type { EditItemRefusal } from './refusal';
-import { isRequestTask } from './servers';
 import { createTcb } from './snapshot';
 import { sameTaskId, suggestTaskId, validateTaskId } from './taskId';
 import { serverKindOf, withDerivedShape } from './taskKind';
@@ -390,7 +389,7 @@ function refuseIfServer(
     if (target.definitions[taskId]?.kind !== 'server') return undefined;
     return {
         ok: false,
-        reason: `A tarefa ${taskId} é um servidor: ${what} ${SERVER_REFUSAL}. Só a cor pode ser alterada.`,
+        reason: `A tarefa ${taskId} é um servidor: ${what} ${SERVER_REFUSAL}. Só a cor, a suspensão e a retomada podem ser alteradas.`,
     };
 }
 
@@ -875,29 +874,20 @@ const HANDLERS: Handlers = {
             };
         }
         const previous = target.taskStates[item.taskId];
-        // Re-sending the state in force changes nothing; any other state of
-        // a server would strand the requests bound to it (DEC-56).
-        if (item.state !== previous) {
+        // A server may be suspended or resumed like a task (#184), but forcing
+        // or concluding it would end its budget and strand its requests, so
+        // those two are refused (DEC-56). Re-sending the state in force is a
+        // no-op either way.
+        if (
+            (item.state === 'forced' || item.state === 'concluded') &&
+            item.state !== previous
+        ) {
             const server = refuseIfServer(
                 target,
                 item.taskId,
-                'mudar o estado (suspender, forçar ou concluir) é',
+                'forçar ou concluir servidor é',
             );
             if (server !== undefined) return server;
-        }
-        // With a server, every request runs through one and stays bound to it,
-        // so forcing it would bypass the budget (B.1.1, DEC-56). Suspending is
-        // fine: it only takes the request out of the offer.
-        if (
-            item.state === 'forced' &&
-            previous !== 'forced' &&
-            isRequestTask(target.definitions[item.taskId]) &&
-            Object.values(target.definitions).some((d) => d.kind === 'server')
-        ) {
-            return {
-                ok: false,
-                reason: `A tarefa ${item.taskId} é atendida por servidor e não pode ser forçada: ela só executa dentro da capacidade do servidor. Suspenda-a para tirá-la da fila.`,
-            };
         }
         if (!TRANSITIONS[previous].includes(item.state)) {
             return {
