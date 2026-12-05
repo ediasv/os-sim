@@ -43,7 +43,7 @@ import type {
 import type { EditItemRefusal } from './refusal';
 import { createTcb } from './snapshot';
 import { sameTaskId, suggestTaskId, validateTaskId } from './taskId';
-import { withDerivedShape } from './taskKind';
+import { serverKindOf, withDerivedShape } from './taskKind';
 
 /**
  * A task to include: a `TaskDefinition` without the raw event list, which
@@ -371,6 +371,28 @@ function asNetScheduled(
           };
 }
 
+/**
+ * Why servers are not edited during a simulation (DEC-56): the budget, the
+ * periods and the requests bound to it depend on the values the run started
+ * with, and the assignment accepts a justified refusal (A.3.4). Only the color
+ * stays editable.
+ */
+const SERVER_REFUSAL =
+    'não suportado durante a simulação; altere o arquivo e recarregue';
+
+/** Refuses an edit of a server's schedule, state, inclusion or exclusion. */
+function refuseIfServer(
+    target: EditTarget,
+    taskId: TaskId,
+    what: string,
+): { ok: false; reason: string } | undefined {
+    if (target.definitions[taskId]?.kind !== 'server') return undefined;
+    return {
+        ok: false,
+        reason: `A tarefa ${taskId} é um servidor: ${what} ${SERVER_REFUSAL}. Só a cor, a suspensão e a retomada podem ser alteradas.`,
+    };
+}
+
 /** Refuses an identifier that is not an integer or names no task. */
 function refuseUnknownTask(
     target: EditTarget,
@@ -404,16 +426,14 @@ function editableTask(
     | { ok: true; tcb: DeepReadonly<TaskControlBlock> } {
     const unknown = refuseUnknownTask(target, taskId);
     if (unknown !== undefined) return unknown;
+    const server = refuseIfServer(
+        target,
+        taskId,
+        'alterar ingresso, duração, período ou prazo é',
+    );
+    if (server !== undefined) return server;
     const concluded = refuseIfConcluded(context, taskId, target);
     if (concluded !== undefined) return concluded;
-    // Servers keep their budget and replenishment phase from the definition
-    // they were created with; editing it would leave that state stale (DEC-56).
-    if (target.definitions[taskId].kind === 'server') {
-        return {
-            ok: false,
-            reason: `A tarefa ${taskId} é um servidor; suas características ainda não podem ser editadas.`,
-        };
-    }
     const live = context.state.tasks.find((t) => t.definition.id === taskId);
     if (live !== undefined) return { ok: true, tcb: live };
     // A task included earlier in this tick has no control block yet; until
@@ -594,6 +614,16 @@ function includeTask(
     if (input.period === 0) {
         reasons.push('O período deve ser maior que zero; valor recebido: 0.');
     }
+    if (typeof input.period === 'number' && input.period < 0) {
+        reasons.push(
+            `Incluir tarefa esporádica (período negativo, valor recebido: ${input.period}) é ${SERVER_REFUSAL}.`,
+        );
+    }
+    if (typeof input.id === 'string' && serverKindOf(input.id) !== null) {
+        reasons.push(
+            `O id ${input.id} é de um servidor (BS, PS, DS ou SS seguido de número); incluir servidor é ${SERVER_REFUSAL}.`,
+        );
+    }
     // A typed ID that is not valid text still goes to `validateConfig` below,
     // which refuses it with the reason; only a valid one can be a reuse.
     const typedId: unknown = input.id;
@@ -684,6 +714,8 @@ function excludeTask(
 ): ItemResult {
     const unknown = refuseUnknownTask(target, item.taskId);
     if (unknown !== undefined) return unknown;
+    const server = refuseIfServer(target, item.taskId, 'excluir servidor é');
+    if (server !== undefined) return server;
     const tcb = context.state.tasks.find(
         (t) => t.definition.id === item.taskId,
     );
@@ -842,6 +874,21 @@ const HANDLERS: Handlers = {
             };
         }
         const previous = target.taskStates[item.taskId];
+        // A server may be suspended or resumed like a task (#184), but forcing
+        // or concluding it would end its budget and strand its requests, so
+        // those two are refused (DEC-56). Re-sending the state in force is a
+        // no-op either way.
+        if (
+            (item.state === 'forced' || item.state === 'concluded') &&
+            item.state !== previous
+        ) {
+            const server = refuseIfServer(
+                target,
+                item.taskId,
+                'forçar ou concluir servidor é',
+            );
+            if (server !== undefined) return server;
+        }
         if (!TRANSITIONS[previous].includes(item.state)) {
             return {
                 ok: false,

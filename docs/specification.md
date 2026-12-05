@@ -275,11 +275,12 @@ capitulo 2.8.1 (apoio). O SS segue DEC-57.
   passar de `duracao`; varias reposicoes podem estar pendentes (DEC-57).
 - Servidores nao contam para o termino; requisicao esperando reposicao e
   atividade futura, nao bloqueio (DEC-49). A edicao recusa, com motivo em
-  portugues, alterar ingresso, duracao, periodo, prazo ou estado de servidor,
-  exclui-lo, incluir tarefa com ID de servidor e forcar requisicao; incluir
-  aperiodica (periodo 0) e esporadica (periodo negativo, com instantes) e
-  aceito e passa pelo teste (DEC-59); a cor segue editavel e suspender uma requisicao a tira da oferta
-  sem soltar o servidor.
+  portugues, alterar ingresso, duracao, periodo ou prazo de servidor, forcar
+  ou concluir servidor, exclui-lo e incluir tarefa com ID de servidor; suspender
+  e retomar servidor e forcar requisicao servida sao aceitos (#184, DEC-56);
+  incluir aperiodica (periodo 0) e esporadica (periodo negativo, com instantes)
+  e aceito e passa pelo teste (DEC-59); a cor segue editavel e suspender uma
+  requisicao a tira da oferta sem soltar o servidor.
 - Aceitacao: as figuras 2.14 (BS), 2.15 (PS), 2.16 (DS) e 2.17 (SS) do
   capitulo, em versao inteira, conferidas tick a tick; o exemplo do professor
   roda ate o fim sem inconsistencia, com as requisicoes atendidas por `sS1` e
@@ -318,16 +319,20 @@ reservada) fica para a proxima fatia: ate la ele nao oferece requisicoes.
   cada periodo e e descartada quando nao ha requisicao para ela. DS: volta a
   `duracao` a cada periodo e e preservada durante o periodo.
 - Servidores nao contam para o termino; requisicao esperando reposicao e
-  atividade futura, nao bloqueio (DEC-49).
+  atividade futura, nao bloqueio (DEC-49). A edicao recusa, com motivo em
+  portugues, alterar ingresso, duracao, periodo, prazo ou estado de servidor,
+  exclui-lo, incluir tarefa com ID de servidor ou periodo negativo e forcar
+  requisicao; a cor segue editavel e suspender uma requisicao a tira da oferta
+  sem soltar o servidor (DEC-56 item 9).
 - Aceitacao: as figuras 2.14 (BS), 2.15 (PS) e 2.16 (DS) do capitulo, em versao
   inteira, conferidas tick a tick; o exemplo do professor roda ate o fim sem
   inconsistencia, com as requisicoes atendidas pelo `Ps02`; retroceder e
   avancar reproduz o mesmo resultado (REQ-04). Verificacao:
   `src/core/servers.simulation.test.ts`, `src/core/servers.figures.test.ts`,
-  `src/core/consistency.test.ts` e `src/main/projectBExample.test.ts`.
-- Fora desta fatia: SS e figura 2.17, a recusa de edicoes sobre servidores,
-  Gantt, legenda, SVG e inspecao dos servidores, e o teste de escalonabilidade
-  na edicao.
+  `src/core/simulator.servers.edit.test.ts`, `src/core/consistency.test.ts` e
+  `src/main/projectBExample.test.ts`.
+- Fora desta fatia: SS e figura 2.17, Gantt, legenda, SVG e inspecao dos
+  servidores, e o teste de escalonabilidade na edicao.
 
 ## Questoes abertas antes das entregas afetadas
 
