@@ -76,8 +76,9 @@ export function classifyProgress(
     // With servers, an eligible request counts only if a server can offer it:
     // the one it is bound to (B.1.1), or while unbound any server. One waiting
     // for the next period is future activity, not a block, because the
-    // capacity comes back by itself (DEC-49, DEC-56). A bound request whose
-    // server is suspended or concluded can never run, so it does not count.
+    // capacity comes back by itself, also the one an SS waits for (DEC-49,
+    // DEC-56, DEC-57). A bound request whose server is suspended or concluded
+    // can never run, so it does not count.
     const servers = hasServers(state);
     const served = canServeRequests(state);
     const runnable = findEligibleJobs(state).filter((ref) => {

@@ -2364,7 +2364,7 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
        campos e a carga avisa, um aviso por campo, que duracao e periodo sao
        ignorados. `maxJobs` de servidor e 0, sem `nextActivation`, e ele ja
        conta como terminado: nao impede o termino (DEC-49). O motor executa
-       BS, PS e DS desde DEC-56.
+       BS, PS e DS desde DEC-56 e SS desde DEC-57.
     3. Periodo: 0 ou vazio fica 0 (aperiodica, um job no ingresso, DEC-09);
        negativo e esporadica, com `|periodo|` como intervalo minimo. So um
        inteiro negativo exato e esporadica; outro valor invalido cai em

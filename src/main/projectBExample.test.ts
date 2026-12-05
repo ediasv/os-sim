@@ -128,7 +128,7 @@ describe("professor's Project B example", () => {
         expect(jobs('esp02')).toBe(6);
         expect(jobs('sS1')).toBe(0);
     });
-    it('serves every request through Ps02, since sS1 (SS) does not run yet (DEC-56, DEC-57)', () => {
+    it('serves the requests through sS1 and Ps02, each by its own capacity (DEC-56, DEC-57)', () => {
         const sim = createSimulator(loaded().config);
         sim.runAll();
         const snapshot = sim.getLatestSnapshot();
@@ -137,22 +137,37 @@ describe("professor's Project B example", () => {
                 .filter((s) => s.job.taskId === id && s.job.index === index)
                 .map((s) => [s.start, s.end, s.server]);
 
-        // Ps02 (capacity 3, period 15) starts at 5: the queue by deadline is
-        // "15" #0, A01 and a003, and t01 (period 10) outranks the server.
-        expect(run('15', 0)).toEqual([[5, 7, 'Ps02']]);
-        expect(run('A01')).toEqual([[7, 8, 'Ps02']]);
-        expect(run('a003')).toEqual([[22, 23, 'Ps02']]);
+        // sS1 (capacity 2, period 10) starts full: it serves "15" #0 at once
+        // and, with t01 outranking it, gets the capacity back at 10, the start
+        // of its first active interval plus the period.
+        expect(run('15', 0)).toEqual([[0, 2, 'sS1']]);
+        // Ps02 (capacity 3, period 15) starts at 5 and serves what is in the
+        // queue then, A01 and a003, before discarding the rest.
+        expect(run('A01')).toEqual([[5, 6, 'Ps02']]);
+        expect(run('a003')).toEqual([[6, 7, 'Ps02']]);
+        // a2 (5 units) is bound to sS1 and spends 2 per replenishment.
         expect(run('a2')).toEqual([
-            [23, 25, 'Ps02'],
-            [35, 38, 'Ps02'],
+            [10, 12, 'sS1'],
+            [20, 22, 'sS1'],
+            [30, 31, 'sS1'],
+        ]);
+        expect(run('15', 1)).toEqual([[24, 26, 'Ps02']]);
+        expect(run('15', 2)).toEqual([[36, 38, 'Ps02']]);
+        expect(run('15', 3)).toEqual([[53, 55, 'Ps02']]);
+        expect([0, 1, 2, 3, 4, 5].map((k) => run('esp02', k))).toEqual([
+            [[26, 27, 'Ps02']],
+            [[31, 32, 'sS1']],
+            [[35, 36, 'Ps02']],
+            [[40, 41, 'sS1']],
+            [[44, 45, 'sS1']],
+            [[50, 51, 'sS1']],
         ]);
         for (const tcb of snapshot.tasks) {
             if (tcb.definition.kind === 'periodic') continue;
             for (const job of tcb.jobs) {
                 expect(job.state).toBe('completed');
-                expect(job.servedBy).toBe('Ps02');
+                expect(['sS1', 'Ps02']).toContain(job.servedBy);
             }
         }
-        expect(snapshot.executions.some((s) => s.server === 'sS1')).toBe(false);
     });
 });
