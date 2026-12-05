@@ -164,8 +164,8 @@ export type TaskStatus = 'ready' | 'forced' | 'suspended' | 'concluded';
  * Budget state of a server (A.1.3: it lives in the server's own TCB, DEC-56).
  * BS keeps `capacity` 0 and no period: it has neither (B.2). PS and DS start
  * with no period running, `nextReplenishment` at the arrival, and at each
- * period start the capacity returns to the duration. SS is not run yet
- * (DEC-57 is reserved): it keeps a full capacity and never replenishes.
+ * period start the capacity returns to the duration. SS starts with a full
+ * capacity and gets back what it spent through `replenishments` (DEC-57).
  */
 export interface ServerState {
     /** Units still available in the current period; one is spent per tick a request of this server executes. */
@@ -174,8 +174,23 @@ export interface ServerState {
     periodStart: number | null;
     /** `periodStart` plus the relative deadline: the priority EDF reads (DEC-56). */
     periodDeadline: number | null;
-    /** Start of the next period, which restores the capacity; null for BS and SS. */
+    /**
+     * Start of the next period; null for BS. PS and DS get the capacity back
+     * then; in an SS it only moves the priority period (DEC-57).
+     */
     nextReplenishment: number | null;
+    /** SS only: capacity still to come back, in time order; empty for the other servers (DEC-57). */
+    replenishments: PendingReplenishment[];
+    /** SS only: tick the active interval began, or null when none is active (DEC-57). */
+    activeSince: number | null;
+    /** SS only: units spent in the active interval, scheduled when it ends (DEC-57). */
+    activeConsumed: number;
+}
+
+/** Capacity an SS gets back at `time`, the consumption of one active interval (DEC-57). */
+export interface PendingReplenishment {
+    time: number;
+    amount: number;
 }
 
 /**
@@ -283,7 +298,11 @@ export type SimulationEvent =
           readonly taskId: TaskId;
       }
     | {
-          /** A PS or DS period began and its capacity returned to the duration (DEC-56). */
+          /**
+           * A PS or DS period began and its capacity returned to the duration,
+           * or an SS got back what an active interval spent; `capacity` is
+           * the value afterwards (DEC-56, DEC-57).
+           */
           readonly kind: 'capacity-replenished';
           readonly time: number;
           readonly taskId: TaskId;

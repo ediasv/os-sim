@@ -290,6 +290,9 @@ describe('BS', () => {
             periodStart: null,
             periodDeadline: null,
             nextReplenishment: null,
+            replenishments: [],
+            activeSince: null,
+            activeConsumed: 0,
         });
         expect(eventsOf(snapshot, 'capacity-replenished')).toEqual([]);
     });
@@ -473,6 +476,9 @@ describe('without a server able to serve', () => {
             periodStart: 0,
             periodDeadline: 8,
             nextReplenishment: 10,
+            replenishments: [],
+            activeSince: null,
+            activeConsumed: 0,
         });
     });
 });

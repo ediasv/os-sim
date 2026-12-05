@@ -16,7 +16,9 @@ import { taskIdKey } from './taskId';
  * left in a concluded task. Servers are checked too (DEC-56): a budget only on
  * server tasks and within [0, duration] (BS has none), a request served only by
  * an existing server, every running request served when servers exist, and no
- * server serving more running requests than its capacity.
+ * server serving more running requests than its capacity. An SS also keeps its
+ * capacity, replenishments to come and open-interval spending within the
+ * duration (DEC-57).
  */
 import {
     maxJobs,
@@ -105,6 +107,30 @@ export function findInconsistencies(
             issues.push(
                 `Server ${id} has capacity ${tcb.server.capacity}, outside [0, ${tcb.definition.duration}].`,
             );
+        }
+        if (tcb.server !== null && tcb.definition.serverKind === 'SS') {
+            // Capacity, replenishments to come and the open interval's spending
+            // are the same units in three places (DEC-57): none may be lost or
+            // created, so together they never pass the duration.
+            const pending = tcb.server.replenishments.reduce(
+                (sum, item) => sum + item.amount,
+                0,
+            );
+            const total =
+                tcb.server.capacity + pending + tcb.server.activeConsumed;
+            if (total > tcb.definition.duration) {
+                issues.push(
+                    `Server ${id} has capacity ${tcb.server.capacity} plus ${pending} to be replenished and ${tcb.server.activeConsumed} in the active interval, above its duration ${tcb.definition.duration}.`,
+                );
+            }
+            if (
+                tcb.server.activeSince === null &&
+                tcb.server.activeConsumed !== 0
+            ) {
+                issues.push(
+                    `Server ${id} has no active interval but ${tcb.server.activeConsumed} units spent in it.`,
+                );
+            }
         }
         for (const job of tcb.jobs) {
             if (job.servedBy !== null) {

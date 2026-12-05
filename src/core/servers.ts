@@ -6,8 +6,8 @@
  * discarding) and the offer; the engine calls it at fixed points of a step and
  * the policies only see the resulting `PolicyCandidate.server`.
  *
- * SS is not run yet (DEC-57 is reserved for it): an SS offers nothing and keeps
- * its capacity, so requests wait for another server.
+ * SS (DEC-57) offers like the others, but it gets its capacity back only
+ * through replenishments scheduled from its active intervals.
  */
 import type {
     DeepReadonly,
@@ -19,6 +19,7 @@ import type {
     TaskDefinition,
     TaskId,
 } from './domain';
+import { findEligibleJobs } from './eligibility';
 import { freezeCopy } from './helpers/freezeCopy';
 import { key } from './helpers/key';
 import type { SchedulingPolicy, ServerPriority } from './policy';
@@ -27,19 +28,22 @@ type ServerTcb = DeepReadonly<TaskControlBlock>;
 
 /**
  * Initial budget of a server TCB, null for any other kind. PS and DS wait for
- * their first period at the arrival; BS and SS have no replenishment.
+ * their first period at the arrival; BS has no period. SS starts full and has
+ * a period only for its priority (DEC-57).
  */
 export function createServerState(
     definition: DeepReadonly<TaskDefinition>,
 ): ServerState | null {
     if (definition.kind !== 'server') return null;
-    const replenishes =
-        definition.serverKind === 'PS' || definition.serverKind === 'DS';
+    const hasPeriod = definition.serverKind !== 'BS';
     return {
         capacity: definition.serverKind === 'SS' ? definition.duration : 0,
         periodStart: null,
         periodDeadline: null,
-        nextReplenishment: replenishes ? definition.arrival : null,
+        nextReplenishment: hasPeriod ? definition.arrival : null,
+        replenishments: [],
+        activeSince: null,
+        activeConsumed: 0,
     };
 }
 
@@ -61,7 +65,8 @@ export function hasServers(state: DeepReadonly<SimulationState>): boolean {
 
 /**
  * Whether some server can ever offer a request: BS, PS or DS that is not
- * suspended or concluded. SS is excluded until it is implemented (DEC-57).
+ * suspended or concluded. An SS waiting for a replenishment still counts: the
+ * capacity comes back by itself (DEC-57).
  */
 export function canServeRequests(
     state: DeepReadonly<SimulationState>,
@@ -69,17 +74,18 @@ export function canServeRequests(
     return state.tasks.some(
         (tcb) =>
             tcb.definition.kind === 'server' &&
-            tcb.definition.serverKind !== 'SS' &&
             tcb.status !== 'suspended' &&
             tcb.status !== 'concluded',
     );
 }
 
 /**
- * Starts every PS and DS period due at the clock: the capacity returns to the
- * duration (it never accumulates) and the period's deadline is set from its
- * start. The loop covers a late reading, though one tick moves at most one
- * period. Servers have no job limit, so periods go on while the run lasts.
+ * Starts every server period due at the clock, setting the period's deadline
+ * from its start. In a PS or DS the capacity also returns to the duration (it
+ * never accumulates); in an SS it does not, and instead the replenishments due
+ * at the clock are added back, never above the duration (DEC-57). The loop
+ * covers a late reading, though one tick moves at most one period. Servers
+ * have no job limit, so periods go on while the run lasts.
  */
 export function replenishServers(state: SimulationState): void {
     for (const tcb of state.tasks) {
@@ -93,14 +99,103 @@ export function replenishServers(state: SimulationState): void {
             const start = budget.nextReplenishment;
             budget.periodStart = start;
             budget.periodDeadline = start + definition.deadline;
-            budget.capacity = definition.duration;
             budget.nextReplenishment = start + definition.period;
+            if (definition.serverKind === 'SS') continue;
+            budget.capacity = definition.duration;
             state.events.push({
                 kind: 'capacity-replenished',
                 time: start,
                 taskId: definition.id,
                 capacity: definition.duration,
             });
+        }
+        if (definition.serverKind === 'SS') {
+            returnSporadicCapacity(state, tcb);
+        }
+    }
+}
+
+/**
+ * Adds back the SS replenishments due at the clock, one event per
+ * replenishment. The event is stamped with the clock, not the scheduled time:
+ * an interval longer than the period closes after its time has passed, and the
+ * capacity can only return once the amount is known (DEC-57).
+ */
+function returnSporadicCapacity(
+    state: SimulationState,
+    tcb: SimulationState['tasks'][number],
+): void {
+    const budget = tcb.server!;
+    while (
+        budget.replenishments.length > 0 &&
+        budget.replenishments[0].time <= state.clock
+    ) {
+        const { amount } = budget.replenishments.shift()!;
+        budget.capacity = Math.min(
+            tcb.definition.duration,
+            budget.capacity + amount,
+        );
+        state.events.push({
+            kind: 'capacity-replenished',
+            time: state.clock,
+            taskId: tcb.definition.id,
+            capacity: budget.capacity,
+        });
+    }
+}
+
+/**
+ * Whether an SS has a request to serve right now: a live request bound to it
+ * or a free one it could take (DEC-57). A suspended or concluded SS has none.
+ * Whether another server will win the free request is not asked: an interval
+ * that spends nothing schedules nothing.
+ */
+function hasPendingRequest(
+    state: DeepReadonly<SimulationState>,
+    tcb: ServerTcb,
+): boolean {
+    if (tcb.status === 'suspended' || tcb.status === 'concluded') return false;
+    return findEligibleJobs(state).some((ref) => {
+        const task = state.tasks.find(
+            (other) => other.definition.id === ref.taskId,
+        )!;
+        if (!isRequestTask(task.definition)) return false;
+        const { servedBy } = task.jobs[ref.index];
+        return servedBy === null || servedBy === tcb.definition.id;
+    });
+}
+
+/**
+ * Opens and closes the active interval of every SS (DEC-57). It opens when the
+ * SS has a pending request and capacity above zero, stamped with the clock;
+ * it closes when either is gone, and what it spent is then scheduled to return
+ * at `activeSince + period` (nothing is scheduled when nothing was spent).
+ * Idempotent: the engine calls it after the activations, before the
+ * replenishments, so an exhaustion closes the interval before capacity comes
+ * back and the next interval starts from the new tick; and again at dispatch,
+ * after the edit stage, which can add or remove requests.
+ */
+export function updateActiveIntervals(state: SimulationState): void {
+    for (const tcb of state.tasks) {
+        const budget = tcb.server;
+        if (budget === null || tcb.definition.serverKind !== 'SS') continue;
+        const wanted =
+            budget.periodStart !== null &&
+            budget.capacity > 0 &&
+            hasPendingRequest(state, tcb);
+        if (wanted && budget.activeSince === null) {
+            budget.activeSince = state.clock;
+            budget.activeConsumed = 0;
+        } else if (!wanted && budget.activeSince !== null) {
+            if (budget.activeConsumed > 0) {
+                budget.replenishments.push({
+                    time: budget.activeSince + tcb.definition.period,
+                    amount: budget.activeConsumed,
+                });
+                budget.replenishments.sort((a, b) => a.time - b.time);
+            }
+            budget.activeSince = null;
+            budget.activeConsumed = 0;
         }
     }
 }
@@ -133,6 +228,9 @@ export function chargeServers(state: SimulationState): TaskId[] {
             );
         }
         tcb.server.capacity -= used;
+        if (tcb.definition.serverKind === 'SS') {
+            tcb.server.activeConsumed += used;
+        }
         if (tcb.server.capacity === 0) exhausted.push(tcb.definition.id);
     }
     return exhausted;
@@ -206,7 +304,7 @@ function priorityOf(tcb: ServerTcb): ServerPriority {
     };
 }
 
-/** Servers that can offer now: BS always, PS and DS with a running period and capacity. SS is not run yet. */
+/** Servers that can offer now: BS always, the others with a running period and capacity. */
 function activeServers(state: DeepReadonly<SimulationState>): ServerTcb[] {
     return state.tasks.filter((tcb) => {
         const { definition, server } = tcb;
@@ -214,7 +312,6 @@ function activeServers(state: DeepReadonly<SimulationState>): ServerTcb[] {
         if (tcb.status === 'suspended' || tcb.status === 'concluded')
             return false;
         if (definition.serverKind === 'BS') return true;
-        if (definition.serverKind === 'SS') return false;
         return server.periodStart !== null && server.capacity > 0;
     });
 }
