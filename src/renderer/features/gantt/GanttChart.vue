@@ -50,6 +50,9 @@ const model = computed(() => buildGanttModel(props.snapshot));
 const unit = computed(() => TICK * props.scale);
 const canvasWidth = computed(() => model.value.ticks * unit.value);
 const x = (time: number): number => time * unit.value;
+// A bar shorter than its inset would get a negative width, which is an invalid
+// SVG attribute; it is drawn empty instead.
+const clampWidth = (width: number): number => Math.max(0, width);
 const gridStyle = computed(() => ({
     width: `${canvasWidth.value}px`,
     backgroundSize: `${unit.value}px 100%`,
@@ -235,7 +238,10 @@ const isMarkerLegend = (
                                     :x="x(slice.start) + 2.5"
                                     :y="BAR_TOP + 1.5"
                                     :width="
-                                        (slice.end - slice.start) * unit - 5
+                                        clampWidth(
+                                            (slice.end - slice.start) * unit -
+                                                5,
+                                        )
                                     "
                                     :height="BAR_HEIGHT - 3"
                                     rx="3"
@@ -282,7 +288,11 @@ const isMarkerLegend = (
                                 <rect
                                     :x="x(run.start) + 1"
                                     :y="BAR_TOP"
-                                    :width="(run.end - run.start) * unit - 2"
+                                    :width="
+                                        clampWidth(
+                                            (run.end - run.start) * unit - 2,
+                                        )
+                                    "
                                     :height="BAR_HEIGHT"
                                     rx="4"
                                     :fill="`url(#${hatchId(lane.id)})`"
@@ -301,7 +311,11 @@ const isMarkerLegend = (
                                     "
                                     :x="x(run.start) + 1"
                                     :y="BAR_TOP"
-                                    :width="(run.end - run.start) * unit - 2"
+                                    :width="
+                                        clampWidth(
+                                            (run.end - run.start) * unit - 2,
+                                        )
+                                    "
                                     :height="BAR_HEIGHT"
                                 >
                                     <text
