@@ -253,8 +253,10 @@ describe('useWorkspace', () => {
         expect(workspace.taskCount.value).toBe(2);
     });
 
-    it('loads a file, warns about the fields a BS server ignores apart from errors (DEC-53)', async () => {
-        const workspace = await prepared('RM;5;1\nBS1;FFFFFF;0;2;0;20\n');
+    it('loads a file, refuses the task that fails the schedulability test and warns apart from errors (DEC-54)', async () => {
+        const workspace = await prepared(
+            'RM;5;1\n1;FFFFFF;0;3;4;4\n2;000001;0;2;4;4\n',
+        );
 
         expect(workspace.taskCount.value).toBe(1);
         expect(workspace.notices.value).toHaveLength(1);
@@ -263,9 +265,9 @@ describe('useWorkspace', () => {
             title: 'Avisos na carga do arquivo',
         });
         expect(workspace.notices.value[0]!.message).toMatch(
-            /^Linha 2, campo duracao.*servidor BS1/,
+            /^Linha 3, campo tarefa: a tarefa 2 foi recusada/,
         );
-        expect(workspace.config.value.tasks[0]?.id).toBe('BS1');
+        expect(workspace.config.value.tasks[0]?.id).toBe('1');
     });
 
     it('a refusal appears as a message and keeps the step; success clears it', async () => {

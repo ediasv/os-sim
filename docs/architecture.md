@@ -26,6 +26,8 @@ afirma que os modulos planejados ja existem.
 - [Tipos de tarefa](../src/core/taskKind.ts): classifica a linha (servidor,
   periodica, aperiodica, esporadica) e le os instantes das esporadicas; usado
   pelo validador e pela edicao (DEC-53).
+- [Escalonabilidade](../src/core/schedulability.ts): utilizacao e teto do teste
+  por utilizacao, pelas funcoes puras que a carga e, depois, a edicao usam (DEC-54).
 
 - [Snapshot](../src/core/snapshot.ts): estado inicial e copia profunda congelada.
 - [Consistencia](../src/core/consistency.ts): `findInconsistencies` confere os
@@ -885,7 +887,9 @@ curto com o motivo, e seu ID nao e reutilizado. Data inicial dos registros:
 
 ### DEC-26: Sem testes de escalonabilidade
 
-- Estado: aceita em 2026-10-24 (decidida pelo usuario na #22). Requisitos:
+- Estado: aceita em 2026-10-24 (decidida pelo usuario na #22); **revogada por
+  DEC-54** (proposta, 2026-12-03): o enunciado v0.7 exige o teste no Projeto B
+  (B.3). Vale como historico do Projeto A. Requisitos:
   REQ-07; afeta a apresentacao (REQ-09, REQ-10).
 - Decisao:
     1. O simulador nao calcula nem exibe utilizacao, limite de RM
