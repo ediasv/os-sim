@@ -1,14 +1,18 @@
-# Especificacao do Projeto A
+# Especificacao dos Projetos A e B
 
 ## Escopo e fontes
 
 Implementar um simulador preemptivo de tempo compartilhado com tarefas
-periodicas, multiplas CPUs, RM e EDF; tarefa sem periodo positivo recebe o
-periodo padrao com aviso (A.4.4, DEC-29). Comecar
-pelo nucleo e testes; construir a interface depois. Projeto B, DM, mutex, E/S e comunicacao nao fazem parte desta
-entrega.
+periodicas, multiplas CPUs, RM e EDF. O Projeto B (REQ-11 em diante) estende a
+Parte A com tarefas aperiodicas, esporadicas, servidores e teste de
+escalonabilidade; o desenho aprovado esta em
+[Desenho do Projeto B](superpowers/specs/2026-12-03-projeto-b-design.md) e a
+primeira fatia entregue e a carga do arquivo e os tipos de tarefa (REQ-11).
+Comecar pelo nucleo e testes; construir a interface depois.
+DM, mutex, E/S e comunicacao nao fazem parte desta entrega.
 
-- [Enunciado v0.6](references/objetivo-do-trabalho.pdf): fonte normativa dos requisitos.
+- [Enunciado v0.7](references/objetivo-do-trabalho.pdf): fonte normativa dos requisitos
+  (Projeto B nas paginas 9 e 10).
 - [Escalonamento de tempo real](references/como-funciona-escalonamento-em-tempo-real.pdf):
   referencia teorica, especialmente secoes 2.2, 2.4 e 2.5.3.
 - [Arquitetura e decisoes](architecture.md): como atender aos requisitos.
@@ -46,10 +50,11 @@ Fonte: A.1.3, A.1.4; A.4.4 para aperiodicas no Projeto A.
 
 - Um TCB por tarefa concentra suas caracteristicas e registros de ativacoes.
 - Cada ativacao e um job separado, com identidade, progresso e prazo proprios.
-- Tarefa periodica gera no maximo dez jobs. No nucleo, tarefa aperiodica
-  (periodo zero ou ausente) gera um unico job no ingresso (DEC-09); no
-  Projeto A ela recebe o periodo padrao na carga, com aviso ao usuario, e
-  telas rejeitam periodo zero (A.4.4, DEC-29).
+- Tarefa periodica gera no maximo dez jobs. Tarefa aperiodica (periodo zero
+  ou ausente) gera um unico job no ingresso (DEC-09) e fica com periodo 0 no
+  TCB: a carga nao aplica mais o periodo padrao (DEC-29 revogada por DEC-53).
+  Tarefa esporadica gera um job por instante da sua lista (REQ-11); servidor
+  nao gera job proprio. As telas ainda rejeitam periodo zero (outra fatia).
 - Todo job executa ate completar a duracao, mesmo com prazo perdido; a tarefa
   termina quando seu ultimo job conclui.
 - Aceitacao: ativar conforme ingresso e periodo, mantendo jobs anteriores intactos
@@ -96,16 +101,16 @@ id;cor;ingresso;duracao;periodo;prazo;lista_eventos
   (DEC-20).
 - Ignorar espacos irrelevantes e linhas em branco; nao remover separadores ou
   conteudo interno do campo de eventos indiscriminadamente.
-- Periodo negativo e erro; periodo zero ou ausente (campo vazio na sua
-  posicao, DEC-31) indica tarefa aperiodica,
-  que no Projeto A recebe o periodo padrao (15) com aviso claro, sem impedir
-  a carga (A.4.4, DEC-29). Faixas dos demais campos e campos opcionais em
-  DEC-10.
+- Periodo zero ou ausente (campo vazio na sua posicao, DEC-31) indica tarefa
+  aperiodica e permanece 0; periodo negativo indica tarefa esporadica
+  (REQ-11, DEC-53). Revoga o periodo padrao com aviso de DEC-29 e o erro de
+  periodo negativo. Faixas dos demais campos e campos opcionais em DEC-10.
 - Carregar arquivo de qualquer nome/caminho escolhido pelo usuario.
 - Cancelar a escolha do arquivo nao e erro (DEC-19).
 - Arquivo em UTF-8, com ou sem BOM; outra codificacao e rejeitada como falha
   de leitura (DEC-32).
-- Preservar lista de eventos sem executa-la no Projeto A (A.3.3.5).
+- Preservar a lista de eventos como escrita (A.3.3.5); so a tarefa esporadica a
+  le (REQ-11).
 - Aceitacao: variantes validas produzem configuracao equivalente; erros indicam
   linha/campo/valor/motivo conforme DEC-19, e falhas de acesso explicam o
   problema ao usuario sem serem confundidas com erros de conteudo.
@@ -115,8 +120,9 @@ id;cor;ingresso;duracao;periodo;prazo;lista_eventos
 Fonte: A.4 a A.4.3.
 
 - Implementar RM preemptivo (menor periodo) e EDF preemptivo (menor prazo absoluto).
-  No RM, tarefa aperiodica tem a menor prioridade no nucleo (DEC-17); no
-  Projeto A ela nao chega ao simulador (DEC-29).
+  No RM, tarefa aperiodica e esporadica tem a menor prioridade (DEC-17,
+  DEC-53), enquanto os servidores nao executam; no EDF usam o proprio prazo
+  absoluto, infinito quando o prazo e 0 (REQ-08).
 - Politica substituivel, sem reescrever o ciclo de simulacao.
 - Em empate de prioridade: quem executava antes da selecao, prazo, ingresso,
   menor duracao e sorteio, nessa ordem; prazo, ingresso e duracao do job
@@ -128,7 +134,8 @@ Fonte: A.4 a A.4.3.
   podendo selecionar o mesmo job. DEC-03 registra a interpretacao adotada; o job
   com fatia vencida mantem o primeiro desempate (DEC-18).
 - Nao calcular nem exibir testes de escalonabilidade (utilizacao, limites de
-  RM/EDF); texto que os citar traz a ressalva de DEC-26.
+  RM/EDF); texto que os citar traz a ressalva de DEC-26. O enunciado v0.7
+  exige o teste no Projeto B (REQ-12, proxima fatia).
 - Aceitacao: politica de teste valida o motor independentemente de RM/EDF; testes
   separados conferem prioridades, preempcoes e cada nivel de desempate.
 
@@ -139,6 +146,10 @@ Fonte: A.3.3, definicao de prazo.
 - Prazo relativo contado desde cada ativacao; prazo absoluto = ativacao + prazo.
 - Espera, suspensao e preempcao nao pausam o prazo.
 - Registrar perda de prazo sem descartar o job; continuar ate completar duracao.
+- Prazo 0 e aceito so para tarefa aperiodica e esporadica e significa "sem
+  prazo": o job tem prazo absoluto infinito, nunca registra perda de prazo e
+  fica depois de todo prazo finito no EDF (DEC-53). Prazo >= 1 vale para os
+  demais tipos.
 - Aceitacao: conclusao exatamente no prazo e valida; job ainda incompleto no
   prazo recebe um unico registro de falha por ocorrencia (DEC-04).
 
@@ -167,6 +178,46 @@ Fonte: gerais 5 e 6; A.5.
 - Comentar componentes, funcoes e justificativas relevantes de implementacao.
 - Aceitacao: testar entrega empacotada em ambiente-alvo sem Node instalado;
   documentar verificacao. Build configurado nao significa distribuicao validada.
+
+## Projeto B
+
+Fonte normativa: enunciado v0.7, Projeto B (paginas 9 e 10), e respostas do
+professor registradas no [desenho](superpowers/specs/2026-12-03-projeto-b-design.md).
+Esta secao cobre a primeira fatia: carga e tipos. O teste de escalonabilidade, o motor de servidores,
+o Gantt dos servidores e a edicao ficam para as proximas fatias. Itens que
+mudam a Parte A: DEC-29 (revogada na carga), REQ-06 e REQ-08 (acima).
+
+### REQ-11: Tipos de tarefa e carga do Projeto B
+
+Fonte: B.1.1 a B.1.3, B.2; professor (limite de 100 instantes).
+
+- O tipo de cada linha e derivado na carga e guardado na definicao da tarefa
+  (DEC-53): servidor se o ID casa `BS`, `PS`, `DS` ou `SS` seguido de ao menos
+  um digito, sem distinguir caixa (`PS`, `PSa` e `PS1x` nao sao servidores);
+  periodica se periodo > 0; aperiodica se periodo = 0; esporadica se
+  periodo < 0. O ID de servidor decide o tipo antes do periodo.
+- Servidor PS, DS e SS exige periodo >= 1 e duracao (capacidade) >= 1. BS valida
+  os campos, mas ignora duracao e periodo, com um aviso por campo na carga.
+- Esporadica: `lista_eventos` = inteiros >= 0 separados por virgula, relativos
+  ao ingresso; o job k chega em `ingresso + instante_k`; `|periodo|` e o
+  intervalo minimo entre chegadas; ate 100 instantes. A carga recusa, com
+  linha, campo, valor e motivo (DEC-19): lista vazia, valor invalido ou
+  negativo, mais de 100 instantes, ordem nao estritamente crescente e
+  diferenca entre consecutivos menor que `|periodo|` (erro, nao aviso:
+  proposta aberta com o professor).
+- Prazo 0 so em aperiodica e esporadica (REQ-08).
+- Servidores entram no TCB sem gerar jobs e nao impedem o termino da
+  simulacao. Nesta fatia o motor ainda nao os executa; aperiodicas e
+  esporadicas concorrem diretamente (RM: menor prioridade; EDF: proprio prazo).
+- Aceitacao: o exemplo do professor
+  ([caso-teste-rt-b-exemplo.txt](references/caso-teste-rt-b-exemplo.txt))
+  carrega sem erro e sem aviso, com `sS1` e `Ps02` reconhecidos como
+  servidores, `15` e `esp02` como esporadicas com seus instantes e as
+  aperiodicas com prazo; periodo 0 ou vazio fica 0 e aperiodica; cada regra de
+  recusa da lista de eventos tem teste. Verificacao:
+  `src/core/taskKind.test.ts`, `src/core/config.test.ts`,
+  `src/core/loadConfig.test.ts`, `src/core/taskTypes.simulation.test.ts` e
+  `src/main/projectBExample.test.ts`.
 
 ## Questoes abertas antes das entregas afetadas
 
@@ -197,10 +248,9 @@ Fonte: gerais 5 e 6; A.5.
   historico e nao oferecer cancelamento durante a execucao completa.
 - Q-07: resolvida em 2026-10-17 por DEC-17 (aperiodica tem a menor prioridade
   RM; aperiodicas empatam entre si).
-- Q-08: resolvida em 2026-10-28 por DEC-29 (periodo padrao 15; periodo zero
-  ou ausente no arquivo recebe o padrao com aviso e segue validado; telas
-  rejeitam periodo zero; sem descarte de tarefas, logo sem caso de arquivo
-  so com aperiodicas).
+- Q-08: resolvida em 2026-10-28 por DEC-29 (periodo padrao 15 no Projeto A) e
+  superada em 2026-12-03 por DEC-53: no Projeto B o periodo zero e aperiodica
+  (B.1.2) e nao recebe padrao.
 
 ## Invariantes do nucleo
 

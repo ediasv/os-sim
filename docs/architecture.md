@@ -20,9 +20,12 @@ afirma que os modulos planejados ja existem.
 - [Carregamento](../src/core/loadConfig.ts): `loadConfig` envia ao
   `validateConfig` somente arquivo sem erros de sintaxe e acrescenta linha e
   campo aos problemas do nucleo, cujas mensagens ja citam o valor (DEC-19); nao repete regras
-  semanticas. Antes do `validateConfig`, aplica o periodo padrao a tarefa com
-  periodo zero e devolve `warnings` no sucesso ou junto dos problemas do nucleo
-  (DEC-29, DEC-34).
+  semanticas. Depois da validacao, avisa os campos ignorados de servidor BS,
+  devolvendo `warnings` so no sucesso (DEC-53; o periodo padrao de DEC-29
+  deixou de existir na carga).
+- [Tipos de tarefa](../src/core/taskKind.ts): classifica a linha (servidor,
+  periodica, aperiodica, esporadica) e le os instantes das esporadicas; usado
+  pelo validador e pela edicao (DEC-53).
 
 - [Snapshot](../src/core/snapshot.ts): estado inicial e copia profunda congelada.
 - [Consistencia](../src/core/consistency.ts): `findInconsistencies` confere os
@@ -980,7 +983,10 @@ curto com o motivo, e seu ID nao e reutilizado. Data inicial dos registros:
 
 ### DEC-29: Periodo padrao com aviso para aperiodicas no Projeto A
 
-- Estado: aceita em 2026-10-28 (escolhas do usuario na #87, que tambem
+- Estado: aceita em 2026-10-28; **revogada para a carga por DEC-53**
+  (proposta, 2026-12-03): periodo 0 fica 0 e e aperiodica. O padrao 15 so
+  sobrevive como sugestao de tarefa nova e na recusa de periodo zero nas
+  telas, ate a fatia de edicao do Projeto B (escolhas do usuario na #87, que tambem
   resolveram Q-08). Requisitos: REQ-03, REQ-06, REQ-10. Revisa DEC-09 na
   parte que substituia A.4.4 e DEC-10 quanto ao periodo ausente; mantem
   DEC-17 no nucleo. Confirmacao do professor sobre A.4.4 nao obtida.
@@ -2333,3 +2339,59 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
   singular e no plural, recusa de `tick()` e retomada, e passagem de
   `running` a `suspended` quando a outra tarefa termina); testes que avancavam
   com so uma tarefa suspensa ganharam uma tarefa que chega depois.
+
+### DEC-53: Tipos de tarefa e carga do Projeto B
+
+- Estado: proposta em 2026-12-03 (primeira fatia do Projeto B; aguarda
+  aprovacao do usuario). Requisitos: REQ-11, REQ-03, REQ-06, REQ-08. Fonte:
+  enunciado v0.7 (B.1 e B.2), professor e
+  [desenho](superpowers/specs/2026-12-03-projeto-b-design.md). Revoga DEC-29
+  na carga; revisa DEC-09, DEC-10, DEC-17 e DEC-48 como abaixo.
+- Decisao:
+    1. `TaskDefinition` ganha `kind` (`periodic`, `aperiodic`, `sporadic`,
+       `server`), `serverKind` (`BS`, `PS`, `DS`, `SS` ou nulo) e `events`
+       (instantes relativos ao ingresso, so na esporadica). Sao derivados por
+       `deriveTaskShape` dentro de `validateConfig`, que sempre os recalcula;
+       quem constroi o arquivo usa `TaskInput`, sem esses campos. O nucleo
+       nunca reinterpreta ID ou periodo depois.
+    2. Servidor: ID `^(BS|PS|DS|SS)[0-9]+$` sem distinguir caixa, decidido
+       antes do periodo; `PS`, `PSa` e `PS1x` sao tarefas comuns (decisao da
+       equipe). PS, DS e SS exigem periodo >= 1 e duracao >= 1; BS valida os
+       campos e a carga avisa, um aviso por campo, que duracao e periodo sao
+       ignorados. `maxJobs` de servidor e 0, sem `nextActivation`, e ele ja
+       conta como terminado: nao impede o termino (DEC-49). O motor ainda nao
+       executa servidores nesta fatia.
+    3. Periodo: 0 ou vazio fica 0 (aperiodica, um job no ingresso, DEC-09);
+       negativo e esporadica, com `|periodo|` como intervalo minimo. So um
+       inteiro negativo exato e esporadica; outro valor invalido cai em
+       aperiodica para o validador relatar so o erro do periodo. O parser
+       normaliza `-0` para 0.
+    4. Esporadica: `lista_eventos` com inteiros >= 0, estritamente crescentes,
+       ate 100, com diferenca entre consecutivos >= `|periodo|`; qualquer
+       violacao e erro de carga com linha, campo, valor e motivo (DEC-19);
+       violar o intervalo minimo como erro e proposta aberta com o professor.
+       `maxJobs` = numero de instantes; a ativacao do job k e
+       `ingresso + instante_k` (`activateTask`, `firstActivation`), com
+       prazo contado de cada chegada.
+    5. Prazo 0 so em aperiodica e esporadica: "sem prazo", prazo absoluto
+       `Infinity`. Nunca satisfaz `prazo <= relogio`, entao nao ha perda de
+       prazo, e `Infinity` fica depois de todo valor finito no EDF; o
+       desempate compara por `<` e `>`, sem subtracao. `Infinity` e um
+       numero primitivo: sobrevive a `deepCopy`, `freezeCopy` e `thaw`
+       (teste em `activation.test.ts`); so nao sobreviveria a copia via JSON,
+       que o nucleo nao usa. A interface mostra o valor como texto do numero
+       ate a fatia de Gantt tratar o caso.
+    6. RM: prioridade por periodo so se periodo > 0; aperiodica e esporadica
+       ficam abaixo, empatadas entre si (DEC-17 estendida). EDF usa o prazo
+       absoluto do job. Sem servidor em acao, aperiodicas e esporadicas
+       concorrem diretamente.
+    7. Inclusao por edicao: `includeTask` e `checkTaskField` passam pelo
+       `validateConfig` e recalculam o tipo, mas a edicao de periodo recusa
+       valores < 1 (mudar de tipo fica para a fatia de edicao).
+- Alternativas descartadas: tipo derivado em cada uso (espalha a leitura do
+  ID); campos opcionais na definicao (permitiria `kind` ausente e `maxJobs`
+  indefinido); manter o periodo padrao (contraria B.1.2).
+- Consequencias: o demo 06 virou `06-aperiodica-periodo-zero.txt`; o aviso de
+  carga da interface passou a se chamar "Avisos na carga do arquivo". O teste
+  de escalonabilidade (REQ-12) ainda nao existe nesta fatia.
+  DEFAULT_TASK_PERIOD permanece so para tarefa nova nas telas.
