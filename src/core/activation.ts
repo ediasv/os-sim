@@ -8,10 +8,21 @@
 import {
     maxJobs,
     type DeepReadonly,
+    type TaskDefinition,
     type Job,
     type SimulationState,
     type TaskControlBlock,
 } from './domain';
+
+/**
+ * Tick of the first activation: the arrival, or null for a server, which
+ * never activates a job itself (DEC-53).
+ */
+export function firstActivation(
+    definition: Pick<DeepReadonly<TaskDefinition>, 'kind' | 'arrival'>,
+): number | null {
+    return maxJobs(definition) === 0 ? null : definition.arrival;
+}
 
 /** Adds every activation due at the current clock, for all tasks. */
 export function activateDueJobs(state: SimulationState): void {
@@ -80,8 +91,8 @@ export function rescheduleNextActivation(
     clock: number,
     newPeriod: number,
 ): number | null {
-    if (tcb.jobs.length === 0) return tcb.definition.arrival;
-    if (tcb.jobs.length >= maxJobs({ period: newPeriod })) return null;
+    if (tcb.jobs.length === 0) return firstActivation(tcb.definition);
+    if (tcb.jobs.length >= maxJobs(tcb.definition)) return null;
     const lastActivation = tcb.jobs[tcb.jobs.length - 1].activation;
     return Math.max(lastActivation + newPeriod, clock);
 }

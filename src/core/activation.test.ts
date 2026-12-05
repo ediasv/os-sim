@@ -62,6 +62,16 @@ describe('activation by task type (DEC-53)', () => {
         rawEvents: '',
     };
 
+    it('never activates a server and gives it no next activation', () => {
+        const state = stateFor(
+            withDerivedShape({ ...base, id: 'PS1', period: 5, deadline: 5 }),
+        );
+        expect(state.tasks[0].nextActivation).toBeNull();
+        state.clock = 100;
+        activateDueJobs(state);
+        expect(state.tasks[0].jobs).toEqual([]);
+    });
+
     it('gives a job of an aperiodic task with deadline 0 an infinite deadline', () => {
         const state = stateFor(
             withDerivedShape({ ...base, period: 0, deadline: 0 }),
