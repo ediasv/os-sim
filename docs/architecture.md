@@ -2539,12 +2539,14 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
        servidor atende mais requisicoes em execucao que a capacidade.
     9. Edicao durante a simulacao: o editor recusa, com motivo em portugues
        ("nao suportado durante a simulacao; altere o arquivo e recarregue"),
-       mudar ingresso, duracao, periodo, prazo ou estado (suspender, forcar ou
-       concluir) de servidor, exclui-lo ou incluir tarefa com ID de servidor,
-       porque o orcamento e as requisicoes presas dependem dos valores com que
-       a execucao comecou (A.3.4 aceita recusa justificada). Forcar uma
-       requisicao e recusado quando ha servidor, pois furaria B.1.1; suspende-la
-       a tira da oferta sem soltar o servidor. A cor segue editavel.
+       mudar ingresso, duracao, periodo ou prazo de servidor, forcar ou concluir
+       servidor, exclui-lo ou incluir tarefa com ID de servidor, porque o
+       orcamento e as requisicoes presas dependem dos valores com que a execucao
+       comecou (A.3.4 aceita recusa justificada). Suspender e retomar servidor
+       sao aceitos. Forcar uma requisicao e aceito: com servidor no sistema, a
+       requisicao forcada e oferecida pelo servidor, sem furar B.1.1 (correcao
+       da revisao do PR #153, PR #184). Suspende-la a tira da oferta sem soltar
+       o servidor. A cor segue editavel.
 - Alternativas descartadas: 1 tick = meio tick para reproduzir as figuras
   fracionadas (converte unidades no app todo; as figuras 2.15 e 2.16 sao
   conferidas dobradas); capacidade por CPU (o professor pediu global); PS
