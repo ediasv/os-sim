@@ -36,6 +36,13 @@ const emit = defineEmits<{
 
 const values = reactive<Record<string, string>>({ ...props.initial });
 
+/** Fields shown for what is typed now: the list of instants follows the period. */
+const shownFields = computed(() =>
+    props.fields.filter(
+        (field) => field.visibleWhen === undefined || field.visibleWhen(values),
+    ),
+);
+
 const dirty = computed(() =>
     Object.keys(props.initial).some(
         (key) => values[key] !== props.initial[key],
@@ -64,7 +71,7 @@ function submit(): void {
         <form class="edit-dialog__form" @submit.prevent="submit">
             <!-- UiButton never submits; this lets Enter apply from a field. -->
             <button type="submit" hidden />
-            <template v-for="field in fields" :key="field.key">
+            <template v-for="field in shownFields" :key="field.key">
                 <div
                     v-if="field.options"
                     class="edit-dialog__select-field"

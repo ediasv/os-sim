@@ -417,6 +417,7 @@ export function useWorkspace() {
                           duration: existing.duration,
                           period: existing.period,
                           deadline: existing.deadline,
+                          rawEvents: existing.rawEvents,
                       },
         };
     }
