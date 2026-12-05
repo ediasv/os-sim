@@ -6,7 +6,12 @@
 import { maxJobs } from './domain';
 import type { DeepReadonly, JobRef, SimulationState, TaskId } from './domain';
 import { findEligibleJobs } from './eligibility';
-import { canServeRequests, hasServers, isRequestTask } from './servers';
+import {
+    canOfferRequests,
+    canServeRequests,
+    hasServers,
+    isRequestTask,
+} from './servers';
 
 /**
  * - `finished`: every task is finished (also true with no tasks).
@@ -68,17 +73,20 @@ export function classifyProgress(
             jobs: unfinishedJobs(pending),
         };
     }
-    // With servers, an eligible request counts only if some server can serve
-    // it: one waiting for the next period is then future activity, not a
-    // block, because the capacity comes back by itself (DEC-49, DEC-56). With
-    // no server able to run (an SS, until DEC-57) it would wait forever.
+    // With servers, an eligible request counts only if a server can offer it:
+    // the one it is bound to (B.1.1), or while unbound any server. One waiting
+    // for the next period is future activity, not a block, because the
+    // capacity comes back by itself (DEC-49, DEC-56). A bound request whose
+    // server is suspended or concluded can never run, so it does not count.
     const servers = hasServers(state);
     const served = canServeRequests(state);
     const runnable = findEligibleJobs(state).filter((ref) => {
-        const definition = state.tasks.find(
-            (tcb) => tcb.definition.id === ref.taskId,
-        )!.definition;
-        return !servers || !isRequestTask(definition) || served;
+        const tcb = state.tasks.find((t) => t.definition.id === ref.taskId)!;
+        if (!servers || !isRequestTask(tcb.definition)) return true;
+        const bound = tcb.jobs[ref.index].servedBy;
+        if (bound === null) return served;
+        const server = state.tasks.find((t) => t.definition.id === bound);
+        return server !== undefined && canOfferRequests(server);
     });
     if (runnable.length > 0) return { kind: 'running' };
     if (pending.some(hasFutureActivation)) return { kind: 'running' };
