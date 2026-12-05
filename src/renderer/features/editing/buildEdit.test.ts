@@ -143,6 +143,7 @@ describe('buildAddTask', () => {
         duration: '3',
         deadline: '6',
         period: '',
+        rawEvents: '',
     };
 
     it('leaves a blank ID, color and period to the core (DEC-29, DEC-48)', () => {
@@ -178,12 +179,73 @@ describe('buildAddTask', () => {
         });
     });
 
+    it('sends a negative period with its list of instants (sporadic task)', () => {
+        const result = buildAddTask({
+            ...draft,
+            period: '-4',
+            deadline: '0',
+            rawEvents: ' 0, 5,10 ',
+        });
+        if (!result.ok) throw new Error('expected a built edit');
+        expect(result.edit.items[0]).toEqual({
+            kind: 'addTask',
+            task: {
+                arrival: 8,
+                duration: 3,
+                deadline: 0,
+                period: -4,
+                rawEvents: '0, 5,10',
+            },
+        });
+    });
+
+    it('sends period 0 (aperiodic) and drops a stale list of instants', () => {
+        const result = buildAddTask({
+            ...draft,
+            period: '0',
+            deadline: '0',
+            rawEvents: '0,5',
+        });
+        if (!result.ok) throw new Error('expected a built edit');
+        expect(result.edit.items[0]).toEqual({
+            kind: 'addTask',
+            task: { arrival: 8, duration: 3, deadline: 0, period: 0 },
+        });
+    });
+
+    it('rejects a period that is not a whole number, signed or not', () => {
+        for (const period of ['1.5', '--3', 'abc', '+2']) {
+            const result = buildAddTask({ ...draft, period });
+            expect(result.ok).toBe(false);
+            if (!result.ok)
+                expect(Object.keys(result.errors)).toEqual(['period']);
+        }
+    });
+
     it('requires arrival, duration and deadline', () => {
         const result = buildAddTask({ ...draft, arrival: '' });
         expect(result.ok).toBe(false);
         if (!result.ok) {
             expect(Object.keys(result.errors)).toEqual(['arrival']);
         }
+    });
+});
+
+describe('buildTaskEdit with a sporadic task', () => {
+    it('reads its negative period and sends nothing when it is unchanged', () => {
+        const sporadic: TaskDraft = {
+            ...original,
+            period: '-5',
+            deadline: '0',
+        };
+        const result = buildTaskEdit('2', sporadic, {
+            ...sporadic,
+            duration: '2',
+        });
+        if (!result.ok) throw new Error('expected a built edit');
+        expect(result.edit.items).toEqual([
+            { kind: 'taskDuration', taskId: '2', duration: 2 },
+        ]);
     });
 });
 
@@ -243,6 +305,7 @@ describe('splitRefusals', () => {
             duration: '1',
             deadline: '1',
             period: '',
+            rawEvents: '',
         });
         if (!added.ok) throw new Error('expected a built edit');
         const split = splitRefusals(

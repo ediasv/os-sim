@@ -150,7 +150,57 @@ describe('systemForm', () => {
     });
 });
 
+describe('taskForm by task type', () => {
+    const typed = (id: string, period: number) =>
+        taskForm({
+            ...tasks()[0],
+            definition: { ...tasks()[0].definition, id, period },
+        });
+
+    it('keeps the period of a periodic task editable', () => {
+        expect(field(typed('1', 20).fields, 'period').disabled).toBeUndefined();
+    });
+
+    it.each([
+        ['aperiodic', 0, 'aperiódica'],
+        ['sporadic', -4, 'esporádica'],
+    ])('locks the period of an %s task and says why', (_kind, period, word) => {
+        const locked = field(typed('1', period).fields, 'period');
+        expect(locked.disabled).toBe(true);
+        expect(locked.disabledReason).toContain(word);
+        expect(locked.disabledReason).toContain(
+            'altere o arquivo e recarregue',
+        );
+        expect(field(typed('1', period).fields, 'deadline').hint).toContain(
+            '0 = sem prazo',
+        );
+    });
+
+    it('locks the period of a server', () => {
+        expect(
+            field(typed('DS1', 8).fields, 'period').disabledReason,
+        ).toContain('Servidor');
+    });
+});
+
 describe('addTaskForm', () => {
+    it('shows the list of instants only for a negative period', () => {
+        const events = field(addTaskForm('3', 0).fields, 'rawEvents');
+        const visible = (period: string) => events.visibleWhen!({ period });
+        expect(visible('-4')).toBe(true);
+        expect(visible('0')).toBe(false);
+        expect(visible('15')).toBe(false);
+        expect(visible('')).toBe(false);
+        expect(visible('-')).toBe(false);
+    });
+
+    it('explains the period types and the no-deadline value in plain words', () => {
+        const { fields } = addTaskForm('3', 0);
+        expect(field(fields, 'period').hint).toContain('aperiódica');
+        expect(field(fields, 'period').hint).toContain('esporádica');
+        expect(field(fields, 'deadline').hint).toContain('sem prazo');
+    });
+
     it('starts at the inspected tick with the suggested ID and the default period 15 (DEC-29)', () => {
         const { initial } = addTaskForm('3', 8);
         expect(initial).toMatchObject({ id: '3', arrival: '8', period: '15' });
@@ -180,6 +230,7 @@ describe('draft readers', () => {
                 duration: '2',
                 deadline: '3',
                 period: '15',
+                rawEvents: '',
             }).id,
         ).toBe('X');
     });

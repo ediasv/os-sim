@@ -832,16 +832,28 @@ describe('useWorkspace preparation edits (#36 part 2)', () => {
         expect(workspace.available.value.has('edit-task')).toBe(true);
     });
 
-    it('period zero is refused with its reason and nothing changes', () => {
+    it('period zero adds an aperiodic task, with no deadline', () => {
         const workspace = useWorkspace();
         workspace.handle('add-task');
 
-        const issues = workspace.saveTask(task({ period: 0 }));
+        const issues = workspace.saveTask(task({ period: 0, deadline: 0 }));
+
+        expect(issues).toEqual([]);
+        expect(workspace.taskCount.value).toBe(1);
+    });
+
+    it('a task that fails the schedulability test is refused and nothing changes', () => {
+        const workspace = useWorkspace();
+        workspace.handle('add-task');
+
+        const issues = workspace.saveTask(
+            task({ duration: 20, period: 10, deadline: 10 }),
+        );
 
         expect(issues).toEqual([
             expect.objectContaining({
-                field: 'period',
-                message: expect.stringContaining('maior que zero'),
+                field: 'duration',
+                message: expect.stringContaining('teste de escalonabilidade'),
             }),
         ]);
         expect(workspace.taskCount.value).toBe(0);

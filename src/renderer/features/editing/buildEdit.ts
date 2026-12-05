@@ -4,9 +4,10 @@ import type { EditItemRefusal } from '../../../core/refusal';
 
 /**
  * Turns what the user typed in a form into the items of one edit (DEC-37
- * item 4). Only the format is checked here (a whole number); every rule of the
- * domain, such as period >= 1 or a distinct color, stays with the core, whose
- * refusal comes back per item and is mapped to the field by `refusalsByField`.
+ * item 4). Only the format is checked here (a whole number; the period may be
+ * negative, which makes a task sporadic); every rule of the domain, such as the
+ * schedulability test or a distinct color, stays with the core, whose refusal
+ * comes back per item and is mapped to the field by `refusalsByField`.
  */
 
 /** Name of a form field; the key of its error message. */
@@ -42,7 +43,10 @@ export interface SystemDraft {
     readonly cpuCount: string;
 }
 
-/** Blank `id`, `color` and `period` are left to the core (DEC-29, DEC-48). */
+/**
+ * Blank `id`, `color` and `period` are left to the core (DEC-29, DEC-48).
+ * `rawEvents` is the list of instants of a sporadic task (negative period).
+ */
 export interface AddTaskDraft {
     readonly id: string;
     readonly color: string;
@@ -50,17 +54,22 @@ export interface AddTaskDraft {
     readonly duration: string;
     readonly deadline: string;
     readonly period: string;
+    readonly rawEvents: string;
 }
 
 const NOT_A_WHOLE_NUMBER = 'Informe um número inteiro, sem sinal nem casas.';
 
+const NOT_A_WHOLE_PERIOD =
+    'Informe um número inteiro, sem casas (0 aperiódica; negativo esporádica).';
+
 /**
  * Whole number from text, or null when the text is not one. A number past
  * the safe-integer range would reach the core rounded, as if it were exact.
+ * Only the period may carry a sign: negative declares a sporadic task.
  */
-function parseWhole(text: string): number | null {
+function parseWhole(text: string, signed = false): number | null {
     const trimmed = text.trim();
-    if (!/^\d+$/.test(trimmed)) return null;
+    if (!(signed ? /^-?\d+$/ : /^\d+$/).test(trimmed)) return null;
     const value = Number(trimmed);
     return Number.isSafeInteger(value) ? value : null;
 }
@@ -73,9 +82,11 @@ function readNumbers<K extends string>(
     const values = {} as Record<K, number>;
     const errors: Record<FieldKey, string> = {};
     for (const key of keys) {
-        const parsed = parseWhole(draft[key]);
-        if (parsed === null) errors[key] = NOT_A_WHOLE_NUMBER;
-        else values[key] = parsed;
+        const signed = key === 'period';
+        const parsed = parseWhole(draft[key], signed);
+        if (parsed === null) {
+            errors[key] = signed ? NOT_A_WHOLE_PERIOD : NOT_A_WHOLE_NUMBER;
+        } else values[key] = parsed;
     }
     return { values, errors };
 }
@@ -196,9 +207,9 @@ export function buildAddTask(draft: AddTaskDraft): BuildResult {
     ] as const);
     const errors = { ...required.errors };
     const period = draft.period.trim();
-    const periodValue = period === '' ? undefined : parseWhole(period);
+    const periodValue = period === '' ? undefined : parseWhole(period, true);
     if (periodValue === null) {
-        return failed({ ...errors, period: NOT_A_WHOLE_NUMBER });
+        return failed({ ...errors, period: NOT_A_WHOLE_PERIOD });
     }
     if (Object.keys(errors).length > 0) return failed(errors);
 
@@ -218,6 +229,10 @@ export function buildAddTask(draft: AddTaskDraft): BuildResult {
                     ...(periodValue === undefined
                         ? {}
                         : { period: periodValue }),
+                    // The list only means something for a sporadic task.
+                    ...(periodValue !== undefined && periodValue < 0
+                        ? { rawEvents: draft.rawEvents.trim() }
+                        : {}),
                 },
             },
         ],
