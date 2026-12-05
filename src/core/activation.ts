@@ -69,6 +69,7 @@ export function activateTask(
             state: 'ready',
             completedAt: null,
             deadlineMissed: false,
+            servedBy: null,
         };
         tcb.jobs.push(job);
         state.events.push({

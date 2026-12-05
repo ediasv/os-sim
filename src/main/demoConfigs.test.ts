@@ -95,6 +95,7 @@ const slice = (cpuId: number, job: JobRef, start: number, end: number) => ({
     job,
     start,
     end,
+    server: null,
 });
 
 describe('demoConfigs: the directory', () => {

@@ -8,7 +8,8 @@ Parte A com tarefas aperiodicas, esporadicas, servidores e teste de
 escalonabilidade; o desenho aprovado esta em
 [Desenho do Projeto B](superpowers/specs/2026-12-03-projeto-b-design.md) e a
 primeira fatia entregue e a carga do arquivo, os tipos de tarefa e o teste
-(REQ-11 e REQ-12). Comecar pelo nucleo e testes; construir a interface depois.
+(REQ-11 e REQ-12); a segunda, os servidores BS, PS e DS no motor (REQ-13; o SS
+fica para a proxima). Comecar pelo nucleo e testes; construir a interface depois.
 DM, mutex, E/S e comunicacao nao fazem parte desta entrega.
 
 - [Enunciado v0.7](references/objetivo-do-trabalho.pdf): fonte normativa dos requisitos
@@ -207,8 +208,9 @@ Fonte: B.1.1 a B.1.3, B.2; professor (limite de 100 instantes).
   proposta aberta com o professor).
 - Prazo 0 so em aperiodica e esporadica (REQ-08).
 - Servidores entram no TCB sem gerar jobs e nao impedem o termino da
-  simulacao. Nesta fatia o motor ainda nao os executa; aperiodicas e
-  esporadicas concorrem diretamente (RM: menor prioridade; EDF: proprio prazo).
+  simulacao. O motor executa BS, PS e DS (REQ-13); sem nenhum servidor no
+  arquivo, aperiodicas e esporadicas concorrem diretamente (RM: menor
+  prioridade; EDF: proprio prazo, DEC-55).
 - Aceitacao: o exemplo do professor
   ([caso-teste-rt-b-exemplo.txt](references/caso-teste-rt-b-exemplo.txt))
   carrega sem erro e sem recusa, com `sS1` e `Ps02` reconhecidos como
@@ -239,6 +241,42 @@ Fonte: B.3; professor (teto do algoritmo vezes o numero de CPUs).
   (n = 4); aceita, recusa e tetos RM e EDF com varias CPUs cobertos em
   `src/core/schedulability.test.ts`; as demos de sobrecarga (03 e 07)
   carregam com as ultimas tarefas recusadas.
+
+### REQ-13: Servidores BS, PS e DS
+
+Fonte: B.2; professor (servidor como tarefa periodica, capacidade global por
+servidor, 1 tick = 1 unidade); capitulo 2.8.1 (apoio). O SS (DEC-57,
+reservada) fica para a proxima fatia: ate la ele nao oferece requisicoes.
+
+- Requisicoes sao os jobs das tarefas aperiodicas e esporadicas. Com pelo menos
+  um servidor no arquivo elas so executam por meio de servidores; sem nenhum
+  concorrem diretamente com as periodicas (DEC-55).
+- O servidor e uma tarefa periodica: `ingresso` = inicio, `duracao` =
+  capacidade, `periodo` = periodo, `prazo` = prazo de cada periodo. Os periodos
+  comecam em `ingresso + k * periodo`, sem limite de dez. A prioridade sai do
+  algoritmo: RM pelo periodo do servidor; EDF pelo prazo absoluto do periodo
+  corrente. O BS fica abaixo de toda periodica, em RM e em EDF.
+- A capacidade e global por servidor: requisicoes do mesmo servidor podem
+  executar juntas em CPUs diferentes, cada uma gastando 1 unidade por tick. A
+  capacidade nunca fica negativa nem e ultrapassada: em cada despacho um
+  servidor oferece no maximo a capacidade restante.
+- Uma requisicao que executou por um servidor fica presa a ele ate terminar.
+  A fila compartilhada ordena requisicoes com prazo por prazo absoluto, depois
+  as sem prazo, depois por chegada (FIFO), depois A.4.3.
+- BS: sem capacidade nem periodo efetivos. PS: capacidade volta a `duracao` a
+  cada periodo e e descartada quando nao ha requisicao para ela. DS: volta a
+  `duracao` a cada periodo e e preservada durante o periodo.
+- Servidores nao contam para o termino; requisicao esperando reposicao e
+  atividade futura, nao bloqueio (DEC-49).
+- Aceitacao: as figuras 2.14 (BS), 2.15 (PS) e 2.16 (DS) do capitulo, em versao
+  inteira, conferidas tick a tick; o exemplo do professor roda ate o fim sem
+  inconsistencia, com as requisicoes atendidas pelo `Ps02`; retroceder e
+  avancar reproduz o mesmo resultado (REQ-04). Verificacao:
+  `src/core/servers.simulation.test.ts`, `src/core/servers.figures.test.ts`,
+  `src/core/consistency.test.ts` e `src/main/projectBExample.test.ts`.
+- Fora desta fatia: SS e figura 2.17, a recusa de edicoes sobre servidores,
+  Gantt, legenda, SVG e inspecao dos servidores, e o teste de escalonabilidade
+  na edicao.
 
 ## Questoes abertas antes das entregas afetadas
 

@@ -1,7 +1,8 @@
 /**
- * How the engine treats the Project B task types before servers run (DEC-53):
- * sporadic activation, "no deadline", and servers that never hold a run open.
- * Servers do not execute yet; aperiodic and sporadic tasks compete directly.
+ * How the engine treats the Project B task types (DEC-53): sporadic
+ * activation, "no deadline", and servers that never hold a run open. Servers
+ * BS, PS and DS are tested in `servers.simulation.test.ts`; without any server,
+ * aperiodic and sporadic tasks compete directly (DEC-55).
  */
 import { describe, expect, it } from 'vitest';
 import { findInconsistencies } from './consistency';
@@ -125,7 +126,7 @@ describe('deadline 0 means no deadline (DEC-53)', () => {
     });
 });
 
-describe('servers before the engine runs them (DEC-53)', () => {
+describe('servers hold no job and no run open (DEC-53)', () => {
     it('create no job and do not keep the simulation open', () => {
         const { snapshot, result } = simulate('RM', [
             ['t1', 0, 1, 5, 5],
@@ -147,10 +148,9 @@ describe('servers before the engine runs them (DEC-53)', () => {
         expect(result.kind).toBe('completed');
     });
 
-    it('let aperiodic tasks compete directly with the periodic ones', () => {
+    it('let aperiodic tasks compete directly with the periodic ones when no server exists (DEC-55)', () => {
         const { snapshot } = simulate('RM', [
             ['t1', 0, 2, 10, 10],
-            ['SS1', 0, 1, 10, 10],
             ['a', 0, 1, 0, 5],
         ]);
         expect(slices(snapshot).slice(0, 2)).toEqual([
@@ -158,4 +158,16 @@ describe('servers before the engine runs them (DEC-53)', () => {
             ['a', 0, 2, 3],
         ]);
     });
+
+    it('leave requests waiting behind an SS, which does not run yet (DEC-57), and report the block', () => {
+        const { snapshot, result } = simulate('RM', [
+            ['t1', 0, 2, 10, 10],
+            ['SS1', 0, 1, 10, 10],
+            ['a', 0, 1, 0, 5],
+        ]);
+        expect(result.kind).toBe('blocked');
+        expect(slices(snapshot).every(([id]) => id === 't1')).toBe(true);
+    });
+
+    it.todo('serve requests through an SS (DEC-57, next slice)');
 });

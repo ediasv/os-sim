@@ -45,6 +45,7 @@ function job(taskId: string, overrides: Partial<Job> = {}): Job {
         state: 'ready',
         completedAt: null,
         deadlineMissed: false,
+        servedBy: null,
         ...overrides,
     };
 }
@@ -77,7 +78,13 @@ describe('buildPolicyView', () => {
         state.clock = 1;
         state.cpus = [state.cpus[0]];
         state.config = { ...state.config, cpuCount: 1 };
-        state.executions.push({ cpuId: 2, job: both[1], start: 0, end: 1 });
+        state.executions.push({
+            cpuId: 2,
+            job: both[1],
+            start: 0,
+            end: 1,
+            server: null,
+        });
         const view = buildPolicyView(state, both);
         expect(view.candidates.map((c) => c.wasRunning)).toEqual([false, true]);
         expect(view.candidates[1].previousCpu).toBeNull();
@@ -88,7 +95,13 @@ describe('buildPolicyView', () => {
 
     it('does not count old executions or CPU ownership before the first tick', () => {
         const state = runningState();
-        state.executions.push({ cpuId: 2, job: both[0], start: 0, end: 2 });
+        state.executions.push({
+            cpuId: 2,
+            job: both[0],
+            start: 0,
+            end: 2,
+            server: null,
+        });
         expect(
             buildPolicyView(state, both).candidates.map((c) => c.wasRunning),
         ).toEqual([false, false]);

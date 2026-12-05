@@ -42,6 +42,7 @@ function snapshot(): SimulationState {
                 status: 'ready',
                 definition: t1,
                 nextActivation: 10,
+                server: null,
                 jobs: [
                     {
                         taskId: '1',
@@ -53,6 +54,7 @@ function snapshot(): SimulationState {
                         state: 'completed',
                         completedAt: 3,
                         deadlineMissed: false,
+                        servedBy: null,
                     },
                     {
                         taskId: '1',
@@ -64,6 +66,7 @@ function snapshot(): SimulationState {
                         state: 'running',
                         completedAt: null,
                         deadlineMissed: false,
+                        servedBy: null,
                     },
                 ],
             },
@@ -71,6 +74,7 @@ function snapshot(): SimulationState {
                 status: 'ready',
                 definition: t2,
                 nextActivation: null,
+                server: null,
                 jobs: [
                     {
                         taskId: '2',
@@ -82,6 +86,7 @@ function snapshot(): SimulationState {
                         state: 'ready',
                         completedAt: null,
                         deadlineMissed: true,
+                        servedBy: null,
                     },
                 ],
             },
@@ -89,6 +94,7 @@ function snapshot(): SimulationState {
                 status: 'ready',
                 definition: t3,
                 nextActivation: 14,
+                server: null,
                 jobs: [
                     {
                         taskId: '3',
@@ -100,6 +106,7 @@ function snapshot(): SimulationState {
                         state: 'suspended',
                         completedAt: null,
                         deadlineMissed: true,
+                        servedBy: null,
                     },
                     {
                         taskId: '3',
@@ -111,6 +118,7 @@ function snapshot(): SimulationState {
                         state: 'ready',
                         completedAt: null,
                         deadlineMissed: false,
+                        servedBy: null,
                     },
                 ],
             },
@@ -131,6 +139,7 @@ function snapshot(): SimulationState {
                 job: { taskId: '1', index: 1 },
                 start: 6,
                 end: 8,
+                server: null,
             },
         ],
         events: [
@@ -185,9 +194,27 @@ describe('projectSystem', () => {
     it('starts the run at the start of the last unbroken slice of the same job', () => {
         const state = snapshot();
         state.executions = [
-            { cpuId: 1, job: { taskId: '1', index: 0 }, start: 0, end: 2 },
-            { cpuId: 1, job: { taskId: '1', index: 1 }, start: 4, end: 5 },
-            { cpuId: 1, job: { taskId: '1', index: 1 }, start: 6, end: 8 },
+            {
+                cpuId: 1,
+                job: { taskId: '1', index: 0 },
+                start: 0,
+                end: 2,
+                server: null,
+            },
+            {
+                cpuId: 1,
+                job: { taskId: '1', index: 1 },
+                start: 4,
+                end: 5,
+                server: null,
+            },
+            {
+                cpuId: 1,
+                job: { taskId: '1', index: 1 },
+                start: 6,
+                end: 8,
+                server: null,
+            },
         ];
 
         expect(projectSystem(state).cpus[0]?.since).toBe(6);

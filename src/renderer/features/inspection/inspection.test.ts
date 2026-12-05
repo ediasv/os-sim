@@ -52,6 +52,7 @@ function snapshot(): SimulationState {
                     rawEvents: '',
                 }),
                 nextActivation: 10,
+                server: null,
                 jobs: [
                     {
                         taskId: '1',
@@ -63,6 +64,7 @@ function snapshot(): SimulationState {
                         state: 'completed',
                         completedAt: 3,
                         deadlineMissed: false,
+                        servedBy: null,
                     },
                     {
                         taskId: '1',
@@ -74,6 +76,7 @@ function snapshot(): SimulationState {
                         state: 'ready',
                         completedAt: null,
                         deadlineMissed: true,
+                        servedBy: null,
                     },
                 ],
             },
@@ -89,6 +92,7 @@ function snapshot(): SimulationState {
                     rawEvents: '',
                 }),
                 nextActivation: null,
+                server: null,
                 jobs: [
                     {
                         taskId: '2',
@@ -100,6 +104,7 @@ function snapshot(): SimulationState {
                         state: 'suspended',
                         completedAt: null,
                         deadlineMissed: true,
+                        servedBy: null,
                     },
                 ],
             },
