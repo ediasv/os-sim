@@ -5,7 +5,7 @@ import { useWorkspace } from './useWorkspace';
 
 // Real core, real simulator: refusals below are the core's own answers.
 const TWO_TASKS = 'RM;5;2\n\n1;F0E0D0;0;3;5;5\n2;A0B0C0;0;1;4;4\n';
-const ONE_CPU = 'RM;5;1\n\n1;F0E0D0;0;3;5;5\n2;A0B0C0;0;1;4;4\n';
+const ONE_CPU = 'RM;5;1\n\n1;F0E0D0;0;1;5;5\n2;A0B0C0;0;1;4;4\n';
 // One job per tick, so the ten activations are used up by tick 9.
 const EVERY_TICK = 'RM;5;1\n\n1;F0E0D0;0;1;1;1\n';
 

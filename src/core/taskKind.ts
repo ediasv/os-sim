@@ -1,9 +1,8 @@
 /**
- * Task types of Project B (DEC-53): how a configuration line is classified
- * and how a sporadic task's `lista_eventos` is read.
- * Pure functions over plain values, used by the validator and by the edit
- * stage so the type is derived in one place and never reinterpreted from the
- * ID or the period later.
+ * Task types of Project B (DEC-53): how a configuration line is classified and
+ * how a sporadic task's `lista_eventos` is read. Pure functions over plain
+ * values, used by the validator and by the edit stage so the type is derived in
+ * one place and never reinterpreted from the ID or the period later.
  */
 import type { ServerKind, TaskDefinition, TaskInput } from './domain';
 
@@ -29,18 +28,26 @@ export function serverKindOf(id: string): ServerKind | null {
 
 /**
  * Classifies a task line. The ID decides servers; otherwise the sign of the
- * period decides. Only an exact negative integer declares a sporadic task; any
- * other non-positive or non-numeric period is reported by the validator, and
- * here it falls to aperiodic so it raises no second, misleading issue.
+ * period decides. The event list is read only for sporadic tasks, and only
+ * when it is valid: an invalid list is reported by the validator, so here it
+ * yields no events instead of throwing.
  */
 export function deriveTaskShape(task: TaskInput): TaskShape {
     const serverKind = serverKindOf(task.id);
     if (serverKind !== null) return { kind: 'server', serverKind, events: [] };
+    // Only an exact negative integer declares a sporadic task; any other
+    // non-positive or non-numeric period is reported by the validator, and
+    // here it falls to aperiodic so it raises no second, misleading issue.
     if (task.period > 0) return { kind: 'periodic', serverKind, events: [] };
     if (!(Number.isSafeInteger(task.period) && task.period < 0)) {
         return { kind: 'aperiodic', serverKind, events: [] };
     }
-    return { kind: 'sporadic', serverKind, events: [] };
+    const parsed = parseSporadicEvents(task.rawEvents, task.period);
+    return {
+        kind: 'sporadic',
+        serverKind,
+        events: parsed.ok ? parsed.events : [],
+    };
 }
 
 /** Returns the definition with `kind`, `serverKind` and `events` recomputed. */

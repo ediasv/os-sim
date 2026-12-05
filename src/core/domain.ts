@@ -34,7 +34,11 @@ export interface TaskDefinition {
     readonly arrival: number;
     /** Ticks of execution each job needs. */
     readonly duration: number;
-    /** Ticks between activations; 0 means aperiodic, activated once at arrival (DEC-09). */
+    /**
+     * Ticks between activations. 0 means aperiodic, activated once at arrival
+     * (DEC-09); a negative value means sporadic and its absolute value is the
+     * minimum interval between arrivals (B.1.3, DEC-53).
+     */
     readonly period: number;
     /**
      * Relative deadline, counted from each activation (REQ-08). 0 is accepted
@@ -42,7 +46,7 @@ export interface TaskDefinition {
      * jobs get an infinite absolute deadline (DEC-53).
      */
     readonly deadline: number;
-    /** Event list kept as written; Project A stores it and never runs it (A.3.3.5). */
+    /** Event list as written (A.3.3.5); only sporadic tasks run it, through `events`. */
     readonly rawEvents: string;
     /** Derived from `id` and `period` by `deriveTaskShape` (DEC-53). */
     readonly kind: TaskKind;
@@ -89,17 +93,21 @@ export const MAX_PERIODIC_JOBS = 10;
 
 /**
  * How many jobs a task generates in total: 10 if periodic, 1 if aperiodic
- * (DEC-09) and none if a server, whose budget is spent by the requests it
- * serves (DEC-53).
+ * (DEC-09), one per listed instant if sporadic and none if a server, whose
+ * budget is spent by the requests it serves (DEC-53).
  */
-export function maxJobs(definition: Pick<TaskDefinition, 'kind'>): number {
+export function maxJobs(
+    definition: Pick<TaskDefinition, 'kind' | 'events'>,
+): number {
     switch (definition.kind) {
-        case 'server':
-            return 0;
+        case 'periodic':
+            return MAX_PERIODIC_JOBS;
         case 'aperiodic':
             return 1;
-        default:
-            return MAX_PERIODIC_JOBS;
+        case 'sporadic':
+            return definition.events.length;
+        case 'server':
+            return 0;
     }
 }
 

@@ -84,13 +84,15 @@ function rankedSelection(
 }
 
 /**
- * RM: smaller period, higher priority. Aperiodic tasks (period 0) rank as an
- * infinite period: below every periodic task and tied among themselves (DEC-17).
+ * RM: smaller period, higher priority. Tasks without a positive period,
+ * aperiodic (0) and sporadic (negative, whose period is only a minimum
+ * interval), rank as an infinite period: below every periodic task and tied
+ * among themselves (DEC-17, DEC-53).
  */
 export const rmPolicy: SchedulingPolicy = {
     select: (view) =>
         rankedSelection(view, ({ task }) =>
-            task.period === 0 ? Number.POSITIVE_INFINITY : task.period,
+            task.period > 0 ? task.period : Number.POSITIVE_INFINITY,
         ),
 };
 
