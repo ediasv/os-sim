@@ -231,6 +231,7 @@ describe('edit net change', () => {
             state: 'ready' as const,
             completedAt: null,
             deadlineMissed: false,
+            servedBy: null,
         });
         const before = readTarget(state);
         const definitions = Object.fromEntries(
@@ -338,6 +339,7 @@ describe('CPU count edit', () => {
             state: 'running' as const,
             completedAt: null,
             deadlineMissed: false,
+            servedBy: null,
         };
         const completed = {
             ...running,
@@ -752,6 +754,7 @@ describe('task duration and deadline edit', () => {
                 state: 'ready',
                 completedAt: null,
                 deadlineMissed: false,
+                servedBy: null,
             });
         }
         tcb.nextActivation = count === 10 ? null : count * period;
@@ -1005,6 +1008,7 @@ describe('task arrival edit', () => {
             state: 'ready',
             completedAt: null,
             deadlineMissed: false,
+            servedBy: null,
         });
         expect(
             reasonOf(
@@ -1226,6 +1230,7 @@ describe('task period edit', () => {
                 state: 'ready',
                 completedAt: null,
                 deadlineMissed: false,
+                servedBy: null,
             });
         }
         tcb.nextActivation = count >= 10 ? null : count * p;
