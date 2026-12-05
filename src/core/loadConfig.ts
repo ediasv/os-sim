@@ -108,12 +108,38 @@ function admitTasks(
     lines: ConfigSourceLines;
     warnings: ConfigLoadWarning[];
 } {
+    // "Has a server" starts from the whole file, so a sporadic task listed before
+    // its server is judged like one listed after it (DEC-54 item 4). That guess
+    // holds only if a listed server is accepted: otherwise the exemption released
+    // load for a server the set does not have. Then the sporadic tasks are
+    // counted in a second pass, which is final. Repeating the pass with the flag
+    // set from its result can cycle: the exemption accepts a sporadic task that
+    // the count refuses, and the count then accepts the server the exemption
+    // had refused.
+    const listed = config.tasks.some((t) => t.kind === 'server');
+    const optimistic = admitPass(config, draft, listed);
+    if (!listed || optimistic.acceptsServer) return optimistic;
+    return admitPass(config, draft, false);
+}
+
+/** Result of one admission pass in file order, with its server flag. */
+type AdmissionPass = {
+    config: SystemConfig;
+    lines: ConfigSourceLines;
+    warnings: ConfigLoadWarning[];
+    /** Whether a server is among the accepted tasks. */
+    acceptsServer: boolean;
+};
+
+/** One admission pass in file order, with "has a server" fixed to `systemHasServer`. */
+function admitPass(
+    config: SystemConfig,
+    draft: ConfigDraft,
+    systemHasServer: boolean,
+): AdmissionPass {
     const accepted: TaskDefinition[] = [];
     const lines: number[] = [];
     const warnings: ConfigLoadWarning[] = [];
-    // "Has a server" holds for the whole file, so a sporadic task listed before
-    // its server is judged like one listed after it (DEC-54 item 4).
-    const systemHasServer = config.tasks.some((t) => t.kind === 'server');
     config.tasks.forEach((task, taskIndex) => {
         const verdict = admitTask(
             accepted,
@@ -138,13 +164,15 @@ function admitTasks(
             message: `Linha ${line}, campo tarefa: ${schedulabilityRefusalMessage(task.id, verdict, config.algorithm, config.cpuCount)}`,
         });
     });
+    const acceptsServer = accepted.some((t) => t.kind === 'server');
     if (accepted.length === config.tasks.length) {
-        return { config, lines: draft.lines, warnings };
+        return { config, lines: draft.lines, warnings, acceptsServer };
     }
     return {
         config: Object.freeze({ ...config, tasks: Object.freeze(accepted) }),
         lines: { header: draft.lines.header, tasks: lines },
         warnings,
+        acceptsServer,
     };
 }
 

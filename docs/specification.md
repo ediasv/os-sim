@@ -54,7 +54,9 @@ Fonte: A.1.3, A.1.4; A.4.4 para aperiodicas no Projeto A.
   ou ausente) gera um unico job no ingresso (DEC-09) e fica com periodo 0 no
   TCB: a carga nao aplica mais o periodo padrao (DEC-29 revogada por DEC-53).
   Tarefa esporadica gera um job por instante da sua lista (REQ-11); servidor
-  nao gera job proprio. As telas ainda rejeitam periodo zero (outra fatia).
+  nao gera job proprio. Na simulacao, a inclusao aceita periodo 0 (aperiodica);
+  a caixa de configuracao da tarefa (`src/renderer/features/configuration/draft.ts`)
+  ainda recusa periodo 0.
 - Todo job executa ate completar a duracao, mesmo com prazo perdido; a tarefa
   termina quando seu ultimo job conclui.
 - Aceitacao: ativar conforme ingresso e periodo, mantendo jobs anteriores intactos
@@ -124,8 +126,9 @@ Fonte: A.4 a A.4.3.
 
 - Implementar RM preemptivo (menor periodo) e EDF preemptivo (menor prazo absoluto).
   No RM, tarefa aperiodica e esporadica tem a menor prioridade (DEC-17,
-  DEC-53), enquanto os servidores nao executam; no EDF usam o proprio prazo
-  absoluto, infinito quando o prazo e 0 (REQ-08).
+  DEC-53); servidores executam com a prioridade do algoritmo (DEC-56, DEC-57),
+  e requisicoes sem servidor concorrem diretamente (DEC-55). No EDF usam o
+  proprio prazo absoluto, infinito quando o prazo e 0 (REQ-08).
 - Politica substituivel, sem reescrever o ciclo de simulacao.
 - Em empate de prioridade: quem executava antes da selecao, prazo, ingresso,
   menor duracao e sorteio, nessa ordem; prazo, ingresso e duracao do job
@@ -190,9 +193,11 @@ Fonte: gerais 5 e 6; A.5.
 
 Fonte normativa: enunciado v0.7, Projeto B (paginas 9 e 10), e respostas do
 professor registradas no [desenho](superpowers/specs/2026-12-03-projeto-b-design.md).
-Esta secao cobre a primeira fatia: carga e tipos. O teste de escalonabilidade, o motor de servidores,
-o Gantt dos servidores e a edicao ficam para as proximas fatias. Itens que
-mudam a Parte A: DEC-29 (revogada na carga), REQ-06 e REQ-08 (acima).
+Esta secao cobre tipos e carga (REQ-11), teste de escalonabilidade (REQ-12),
+servidores no motor (REQ-13) e edicao com o teste (DEC-59). O Gantt e a
+inspecao dos servidores (DEC-58) ainda nao estao na interface: a tela nao
+mostra servidores. Itens que mudam a Parte A: DEC-29 (revogada na carga), REQ-06
+e REQ-08 (acima).
 
 ### REQ-11: Tipos de tarefa e carga do Projeto B
 
@@ -284,70 +289,22 @@ capitulo 2.8.1 (apoio). O SS segue DEC-57.
   atividade futura, nao bloqueio (DEC-49). A edicao recusa, com motivo em
   portugues, alterar ingresso, duracao, periodo ou prazo de servidor, forcar
   ou concluir servidor, exclui-lo e incluir tarefa com ID de servidor; suspender
-  e retomar servidor e forcar requisicao servida sao aceitos (#184, DEC-56);
+  e retomar servidor sao aceitos, assim como forcar uma requisicao (o servidor
+  a oferece) e suspende-la (a tira da oferta sem soltar o servidor) (DEC-56);
   incluir aperiodica (periodo 0) e esporadica (periodo negativo, com instantes)
-  e aceito e passa pelo teste (DEC-59); a cor segue editavel e suspender uma
-  requisicao a tira da oferta sem soltar o servidor.
+  e aceito e passa pelo teste (DEC-59); a cor segue editavel.
 - Aceitacao: as figuras 2.14 (BS), 2.15 (PS), 2.16 (DS) e 2.17 (SS) do
   capitulo, em versao inteira, conferidas tick a tick; o exemplo do professor
   roda ate o fim sem inconsistencia, com as requisicoes atendidas por `sS1` e
   `Ps02`; duas aperiodicas de duracao 3 chegando juntas a um SS de capacidade
   5 em 2 CPUs gastam a capacidade em paralelo e a pendente termina na
-  reposicao; retroceder e
-  avancar reproduz o mesmo resultado (REQ-04). Verificacao:
-  `src/core/servers.simulation.test.ts`, `src/core/servers.sporadic.test.ts`,
-  `src/core/servers.figures.test.ts`,
+  reposicao; retroceder e avancar reproduz o mesmo resultado (REQ-04).
+  Verificacao: `src/core/servers.simulation.test.ts`,
+  `src/core/servers.sporadic.test.ts`, `src/core/servers.figures.test.ts`,
   `src/core/simulator.servers.edit.test.ts`, `src/core/consistency.test.ts` e
   `src/main/projectBExample.test.ts`.
-- Fora desta fatia: Gantt, legenda, SVG e inspecao dos servidores.
-
-### REQ-13: Servidores BS, PS, DS e SS
-
-Fonte: B.2; professor (servidor como tarefa periodica, capacidade global por
-servidor, 1 tick = 1 unidade, intervalo ativo do SS para varias CPUs);
-capitulo 2.8.1 (apoio). O SS segue DEC-57.
-
-- Requisicoes sao os jobs das tarefas aperiodicas e esporadicas. Com pelo menos
-  um servidor no arquivo elas so executam por meio de servidores; sem nenhum
-  concorrem diretamente com as periodicas (DEC-55).
-- O servidor e uma tarefa periodica: `ingresso` = inicio, `duracao` =
-  capacidade, `periodo` = periodo, `prazo` = prazo de cada periodo. Os periodos
-  comecam em `ingresso + k * periodo`, sem limite de dez. A prioridade sai do
-  algoritmo: RM pelo periodo do servidor; EDF pelo prazo absoluto do periodo
-  corrente. O BS fica abaixo de toda periodica, em RM e em EDF.
-- A capacidade e global por servidor: requisicoes do mesmo servidor podem
-  executar juntas em CPUs diferentes, cada uma gastando 1 unidade por tick. A
-  capacidade nunca fica negativa nem e ultrapassada: em cada despacho um
-  servidor oferece no maximo a capacidade restante.
-- Uma requisicao que executou por um servidor fica presa a ele ate terminar.
-  A fila compartilhada ordena requisicoes com prazo por prazo absoluto, depois
-  as sem prazo, depois por chegada (FIFO), depois A.4.3.
-- BS: sem capacidade nem periodo efetivos. PS: capacidade volta a `duracao` a
-  cada periodo e e descartada quando nao ha requisicao para ela. DS: volta a
-  `duracao` a cada periodo e e preservada durante o periodo. SS: comeca com
-  capacidade cheia; o intervalo ativo abre quando ha requisicao pendente para
-  ele e capacidade > 0 e fecha quando uma das duas acaba; o consumido no
-  intervalo volta em `inicio do intervalo + periodo`, na quantidade gasta, sem
-  passar de `duracao`; varias reposicoes podem estar pendentes (DEC-57).
-- Servidores nao contam para o termino; requisicao esperando reposicao e
-  atividade futura, nao bloqueio (DEC-49). A edicao recusa, com motivo em
-  portugues, alterar ingresso, duracao, periodo, prazo ou estado de servidor,
-  exclui-lo, incluir tarefa com ID de servidor e forcar requisicao; incluir
-  aperiodica (periodo 0) e esporadica (periodo negativo, com instantes) e
-  aceito e passa pelo teste (DEC-59); a cor segue editavel e suspender uma
-  requisicao a tira da oferta sem soltar o servidor (DEC-56 item 9).
-- Aceitacao: as figuras 2.14 (BS), 2.15 (PS), 2.16 (DS) e 2.17 (SS) do
-  capitulo, em versao inteira, conferidas tick a tick; o exemplo do professor
-  roda ate o fim sem inconsistencia, com as requisicoes atendidas por `sS1` e
-  `Ps02`; duas aperiodicas de duracao 3 chegando juntas a um SS de capacidade
-  5 em 2 CPUs gastam a capacidade em paralelo e a pendente termina na
-  reposicao; retroceder e
-  avancar reproduz o mesmo resultado (REQ-04). Verificacao:
-  `src/core/servers.simulation.test.ts`, `src/core/servers.sporadic.test.ts`,
-  `src/core/servers.figures.test.ts`,
-  `src/core/simulator.servers.edit.test.ts`, `src/core/consistency.test.ts` e
-  `src/main/projectBExample.test.ts`.
-- Fora desta fatia: Gantt, legenda, SVG e inspecao dos servidores.
+- Gantt, legenda, SVG e inspecao dos servidores ainda nao estao na interface
+  (DEC-58).
 
 ## Questoes abertas antes das entregas afetadas
 
@@ -381,6 +338,17 @@ capitulo 2.8.1 (apoio). O SS segue DEC-57.
 - Q-08: resolvida em 2026-10-28 por DEC-29 (periodo padrao 15 no Projeto A) e
   superada em 2026-12-03 por DEC-53: no Projeto B o periodo zero e aperiodica
   (B.1.2) e nao recebe padrao.
+- Q-09: status aberta com o professor. Qual a prioridade da aperiodica sem
+  servidor no RM e no EDF sem prazo (desenho, pergunta 1)?
+- Q-10: status aberta com o professor. A esporadica atendida por servidor entra
+  no teste com `C/min` ou esta coberta pelo servidor (proposta de DEC-54,
+  `SPORADIC_COUNTS_WITH_SERVER`)? DS e SS entram como `C/P`? (desenho,
+  pergunta 2)
+- Q-11: status aberta com o professor. Intervalo minimo violado na lista de
+  eventos e erro ou aviso? A spec trata como erro (REQ-11) (desenho,
+  pergunta 3).
+- Q-12: status aberta com o professor. Mutex, E/S e comunicacao estao fora da
+  Parte B? (desenho, pergunta 4)
 
 ## Invariantes do nucleo
 
@@ -391,3 +359,7 @@ capitulo 2.8.1 (apoio). O SS segue DEC-57.
 - Snapshots nao compartilham dados mutaveis com o estado vivo.
 - Restauracao inclui configuracao, jobs, CPUs, eventos e estado do sorteio.
 - Politicas nao modificam estado; motor e despacho validam suas escolhas.
+- Requisicao com servidor (`servedBy`) so executa pelo servidor indicado e fica
+  presa a ele ate terminar.
+- Um servidor nunca atende, em um despacho, mais unidades do que a capacidade
+  que lhe resta; a capacidade nunca fica negativa.
