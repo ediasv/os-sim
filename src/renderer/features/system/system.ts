@@ -1,13 +1,20 @@
 import type { CpuOffInterval } from '../../../core/cpuOff';
 import { cpuOffSummary, eligibleJobs } from '../../snapshotQueries';
 import type {
+    AlgorithmId,
     DeepReadonly,
     JobRef,
     JobState,
+    ServerKind,
     SimulationSnapshot,
     TaskId,
 } from '../../../core/domain';
 import { key } from '../../../core/helpers/key';
+import {
+    utilizationCeiling,
+    utilizationOf,
+} from '../../../core/schedulability';
+import { hasServers, isRequestTask, queueOrder } from '../../../core/servers';
 
 /**
  * Projection of a snapshot for the system panel (FE-09). Reads the core
@@ -38,6 +45,33 @@ export interface SystemJob {
     readonly color: string;
     readonly state: JobState;
     readonly deadlineMissed: boolean;
+    /** Server that took this request, or null (B.1.1). */
+    readonly servedBy: TaskId | null;
+}
+
+/** Budget of one server, as its TCB holds it (B.2). */
+export interface SystemServer {
+    readonly id: TaskId;
+    readonly color: string;
+    readonly kind: ServerKind;
+    /** Units left in the period; null for BS, which has no capacity. */
+    readonly capacity: number | null;
+    readonly maxCapacity: number | null;
+    readonly nextReplenishment: number | null;
+    /** Requests of this server running right now, one per CPU in use. */
+    readonly serving: readonly SystemJob[];
+}
+
+/**
+ * Utilization test in force for the tasks of the snapshot (B.3). The test is
+ * sufficient, not exact: passing guarantees nothing about an exact analysis and
+ * a value above the ceiling is not proof of a miss.
+ */
+export interface SystemSchedulability {
+    readonly utilization: number;
+    readonly ceiling: number;
+    readonly algorithm: AlgorithmId;
+    readonly cpuCount: number;
 }
 
 export interface SystemCpu {
@@ -70,6 +104,17 @@ export interface SystemData {
     readonly ready: readonly SystemJob[];
     /** Incomplete jobs that are not eligible (DEC-02), in snapshot order. */
     readonly pending: readonly SystemJob[];
+    /** Whether the system has a server: requests then wait in the shared queue (DEC-55). */
+    readonly hasServers: boolean;
+    /** Servers in task order; empty when the system has none. */
+    readonly servers: readonly SystemServer[];
+    /**
+     * Shared queue of the servers, in service order: the requests that are
+     * eligible and not yet bound to a server (see `queueOrder`). Always empty
+     * without servers, where requests wait in the ready list.
+     */
+    readonly queue: readonly SystemJob[];
+    readonly schedulability: SystemSchedulability;
 }
 
 function projectJob(
@@ -83,6 +128,7 @@ function projectJob(
         executed: number;
         state: JobState;
         deadlineMissed: boolean;
+        servedBy: TaskId | null;
     }>,
 ): SystemJob {
     return {
@@ -94,6 +140,7 @@ function projectJob(
         color: definition.color,
         state: job.state,
         deadlineMissed: job.deadlineMissed,
+        servedBy: job.servedBy,
     };
 }
 
@@ -202,10 +249,60 @@ export function projectSystem(
         }
     }
 
+    const withServers = hasServers(snapshot);
+    const requestTasks = new Set(
+        snapshot.tasks
+            .filter((tcb) => isRequestTask(tcb.definition))
+            .map((tcb) => tcb.definition.id),
+    );
+    const queue = withServers
+        ? ready
+              .filter(
+                  (job) =>
+                      requestTasks.has(job.ref.taskId) && job.servedBy === null,
+              )
+              .sort(queueOrder)
+        : [];
+    const servers = snapshot.tasks
+        .filter((tcb) => tcb.definition.kind === 'server')
+        .map((tcb): SystemServer => {
+            const background = tcb.definition.serverKind === 'BS';
+            return {
+                id: tcb.definition.id,
+                color: tcb.definition.color,
+                kind: tcb.definition.serverKind!,
+                capacity: background ? null : tcb.server!.capacity,
+                maxCapacity: background ? null : tcb.definition.duration,
+                nextReplenishment: tcb.server!.nextReplenishment,
+                serving: cpus
+                    .map((cpu) => cpu.job)
+                    .filter(
+                        (job): job is SystemJob =>
+                            job !== null && job.servedBy === tcb.definition.id,
+                    ),
+            };
+        });
+    const { value, terms } = utilizationOf(
+        snapshot.tasks.map((tcb) => tcb.definition),
+    );
+
     return {
         inspectedTick: snapshot.clock,
         cpus,
         ready,
         pending,
+        hasServers: withServers,
+        servers,
+        queue,
+        schedulability: {
+            utilization: value,
+            ceiling: utilizationCeiling(
+                snapshot.config.algorithm,
+                snapshot.config.cpuCount,
+                terms,
+            ),
+            algorithm: snapshot.config.algorithm,
+            cpuCount: snapshot.config.cpuCount,
+        },
     };
 }

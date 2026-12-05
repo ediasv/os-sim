@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { TaskId } from '../../core/domain';
+import type { TaskId, TaskKind } from '../../core/domain';
+import { describeDeadline, describePeriod } from '../snapshotQueries';
 import UiButton from './UiButton.vue';
 import UiIcon from './UiIcon.vue';
 import {
@@ -15,6 +16,8 @@ export interface PreparedTask {
     readonly period: number;
     readonly duration: number;
     readonly deadline: number;
+    /** Absent in simple fixtures; the card then shows the raw numbers. */
+    readonly kind?: TaskKind;
 }
 
 // Side panel for the tasks. While preparing it lists them as cards, one
@@ -78,8 +81,9 @@ const emit = defineEmits<{
                         />Tarefa {{ task.id }}</span
                     >
                     <span class="task-panel__card-meta"
-                        >período {{ task.period }} · duração
-                        {{ task.duration }} · prazo {{ task.deadline }}</span
+                        >período {{ describePeriod(task) }} · duração
+                        {{ task.duration }} · prazo
+                        {{ describeDeadline(task) }}</span
                     >
                 </button>
             </li>

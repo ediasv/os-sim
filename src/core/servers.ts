@@ -255,9 +255,13 @@ export function recordExhausted(
  * Order of the shared queue (B.2.2): requests with a finite absolute deadline
  * first, by deadline (EDF), then the ones without; then by arrival (FIFO);
  * then the shorter job, as A.4.3. What is left keeps the task order of the
- * input, since the sort is stable.
+ * input, since the sort is stable. Exported so the interface lists the queue
+ * in the same order the core serves it, without a copy.
  */
-function queueOrder(a: DeepReadonly<Job>, b: DeepReadonly<Job>): number {
+export function queueOrder(
+    a: DeepReadonly<Pick<Job, 'absoluteDeadline' | 'activation' | 'duration'>>,
+    b: DeepReadonly<Pick<Job, 'absoluteDeadline' | 'activation' | 'duration'>>,
+): number {
     const ascending = (x: number, y: number) => (x < y ? -1 : x > y ? 1 : 0);
     return (
         ascending(a.absoluteDeadline, b.absoluteDeadline) ||
