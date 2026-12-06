@@ -118,6 +118,10 @@ describe('demoConfigs: the directory', () => {
             '15-servidor-ps.txt',
             '16-servidor-ds.txt',
             '17-servidor-ss.txt',
+            '18-figura-2-14-bs.txt',
+            '19-figura-2-15-ps-dobrada.txt',
+            '20-figura-2-16-ds-dobrada.txt',
+            '21-figura-2-17-ss-dobrada.txt',
         ]);
     });
 
