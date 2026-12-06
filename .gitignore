@@ -153,7 +153,8 @@ skills-lock.json
 
 .vscode
 .superpowers
-.claude
+.claude/*
+!.claude/settings.json
 
 # Versao enxuta para entrega (gerada por npm run submission)
 submission/

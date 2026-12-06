@@ -28,6 +28,10 @@ export interface FormField {
     readonly fixedValue?: string;
     /** Takes the whole row instead of half of it. */
     readonly wide?: boolean;
+    /** Shown only while this holds for the typed values (the list of instants). */
+    readonly visibleWhen?: (
+        values: Readonly<Record<FieldKey, string>>,
+    ) => boolean;
 }
 
 export interface FormSpec {
@@ -38,6 +42,11 @@ export interface FormSpec {
 const ARRIVAL_LOCKED =
     'O ingresso não pode ser alterado pois a tarefa já ingressou.';
 const CONCLUDED_LOCKED = 'Tarefa concluída: só a cor pode ser alterada.';
+
+const PERIOD_LOCKED = (kind: string): string =>
+    kind === 'server'
+        ? 'Servidor: o período não pode ser alterado durante a simulação (altere o arquivo e recarregue).'
+        : `Tarefa ${kind === 'sporadic' ? 'esporádica' : 'aperiódica'}: o período define o tipo da tarefa, e mudar o tipo não é suportado durante a simulação (altere o arquivo e recarregue).`;
 
 const STATE_OPTIONS: readonly { value: TaskStatus; label: string }[] = [
     { value: 'ready', label: 'Pronta' },
@@ -56,11 +65,19 @@ export function taskForm(task: InspectionTask): FormSpec {
         ? { disabled: true, disabledReason: CONCLUDED_LOCKED }
         : {};
 
-    const periodHint =
-        'Ticks entre ativações (≥ 1). Muda a prioridade no RM já neste tick.' +
-        (task.nextActivation === null
-            ? ' Todas as ativações já ocorreram: no EDF fica guardado, sem efeito visível.'
-            : ` Próxima ativação: tick ${task.nextActivation}.`);
+    // The type comes from the inspection projection, which carries what the
+    // core derived (DEC-53); the form does not rederive it from ID or period.
+    const type = definition.kind;
+    const periodic = type === 'periodic';
+    const periodHint = periodic
+        ? 'Ticks entre ativações (≥ 1). Muda a prioridade no RM já neste tick.' +
+          (task.nextActivation === null
+              ? ' Todas as ativações já ocorreram: no EDF fica guardado, sem efeito visível.'
+              : ` Próxima ativação: tick ${task.nextActivation}.`)
+        : undefined;
+    const typeLocked = periodic
+        ? {}
+        : { disabled: true, disabledReason: PERIOD_LOCKED(type) };
 
     const fields: FormField[] = [
         {
@@ -98,7 +115,9 @@ export function taskForm(task: InspectionTask): FormSpec {
             key: 'deadline',
             label: 'Prazo relativo',
             unit: 'ticks',
-            hint: 'Prazo em ticks (≥ 1). Vale a partir da próxima ativação; jobs já ativados mantêm o prazo absoluto.',
+            hint: periodic
+                ? 'Prazo em ticks (≥ 1). Vale a partir da próxima ativação; jobs já ativados mantêm o prazo absoluto.'
+                : 'Prazo em ticks (≥ 1); 0 = sem prazo. Vale a partir da próxima ativação; jobs já ativados mantêm o prazo absoluto.',
             ...whenConcluded,
         },
         {
@@ -106,7 +125,7 @@ export function taskForm(task: InspectionTask): FormSpec {
             label: 'Período',
             unit: 'ticks',
             hint: periodHint,
-            ...whenConcluded,
+            ...(concluded ? whenConcluded : typeLocked),
         },
         {
             key: 'state',
@@ -198,13 +217,23 @@ export function addTaskForm(suggestedId: string, tick: number): FormSpec {
                 key: 'deadline',
                 label: 'Prazo relativo',
                 unit: 'ticks',
-                hint: 'Prazo em ticks (≥ 1).',
+                hint: 'Prazo em ticks (≥ 1); 0 = sem prazo, só para aperiódica e esporádica.',
             },
             {
                 key: 'period',
                 label: 'Período',
                 unit: 'ticks',
-                hint: 'Ticks entre ativações (≥ 1). Em branco usa 15.',
+                hint: 'Ticks entre ativações (≥ 1). 0 cria tarefa aperiódica (executa uma vez); negativo cria esporádica, e o valor absoluto é o intervalo mínimo entre chegadas. Em branco usa 15.',
+            },
+            {
+                key: 'rawEvents',
+                label: 'Instantes de chegada',
+                wide: true,
+                hint: 'Esporádica: instantes relativos ao ingresso, separados por vírgula, crescentes, com distância mínima igual ao valor absoluto do período (até 100).',
+                visibleWhen: (values) => {
+                    const period = values.period?.trim() ?? '';
+                    return /^-\d+$/.test(period) && Number(period) < 0;
+                },
             },
         ],
         initial: {
@@ -214,6 +243,7 @@ export function addTaskForm(suggestedId: string, tick: number): FormSpec {
             duration: '',
             deadline: '',
             period: '15',
+            rawEvents: '',
         },
     };
 }
@@ -247,5 +277,6 @@ export function toAddTaskDraft(values: Values): AddTaskDraft {
         duration: values.duration,
         deadline: values.deadline,
         period: values.period,
+        rawEvents: values.rawEvents ?? '',
     };
 }

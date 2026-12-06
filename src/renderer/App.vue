@@ -34,7 +34,7 @@ const {
     available,
     notices,
     dialog,
-    draftTasks,
+    listedTasks,
     selectedTaskId,
     editor,
     confirmation,
@@ -101,8 +101,8 @@ const system = computed(() =>
             <TaskPanel
                 :available="available"
                 :task-count="taskCount"
-                :tasks="draftTasks"
-                :selected-task-id="selectedTaskId"
+                :tasks="listedTasks"
+                :selected-task-id="snapshot === null ? selectedTaskId : null"
                 @action="handle"
                 @select="selectTask"
             />

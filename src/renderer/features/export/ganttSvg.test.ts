@@ -3,6 +3,7 @@ import { createSimulator } from '../../../core/createSimulator';
 import type { SimulationSnapshot, SystemConfig } from '../../../core/domain';
 import { isFinalSnapshot } from '../gantt/ganttModel';
 import { buildGanttSvg } from './ganttSvg';
+import { withDerivedShape } from '../../../core/taskKind';
 
 function task(
     id: string,
@@ -11,7 +12,15 @@ function task(
     period: number,
     deadline = period,
 ) {
-    return { id, color, arrival: 0, duration, period, deadline, rawEvents: '' };
+    return withDerivedShape({
+        id,
+        color,
+        arrival: 0,
+        duration,
+        period,
+        deadline,
+        rawEvents: '',
+    });
 }
 
 function run(config: SystemConfig, ticks: number): SimulationSnapshot {
@@ -63,11 +72,15 @@ describe('buildGanttSvg', () => {
         const svg = buildGanttSvg(run(SMALL, 6));
         const labelY = (text: string) =>
             Number(
-                svg.match(new RegExp(`y="([0-9.]+)"[^>]*>${text}</text>`))![1],
+                svg.match(
+                    new RegExp(
+                        `y="([0-9.]+)"[^>]*weight="500"[^>]*>${text}</text>`,
+                    ),
+                )![1],
             );
 
-        expect(labelY('Tarefa 2')).toBeLessThan(labelY('Tarefa 1'));
-        expect(labelY('Tarefa 1')).toBeLessThan(labelY('PROCESSADORES'));
+        expect(labelY('2')).toBeLessThan(labelY('1'));
+        expect(labelY('1')).toBeLessThan(labelY('PROCESSADORES'));
         expect(labelY('PROCESSADORES')).toBeLessThan(labelY('CPU 1'));
     });
 
@@ -76,7 +89,7 @@ describe('buildGanttSvg', () => {
         const axis = svg.match(
             /<text x="([\d.]+)" y="([\d.]+)"[^>]*text-anchor="middle"[^>]*>0<\/text>/,
         )!;
-        const lane = svg.match(/y="([\d.]+)"[^>]*>Tarefa 2<\/text>/)!;
+        const lane = svg.match(/y="([\d.]+)"[^>]*weight="500"[^>]*>2<\/text>/)!;
 
         // 32 outer + 17 card inset + 90 labels, plus half a 73 px cell.
         expect(Number(axis[1])).toBe(32 + 17 + 90 + 36.5);
@@ -347,16 +360,20 @@ describe('buildGanttSvg with free-text task IDs (DEC-48)', () => {
         ),
     });
     const labelY = (svg: string, text: string) =>
-        Number(svg.match(new RegExp(`y="([0-9.]+)"[^>]*>${text}</text>`))![1]);
+        Number(
+            svg.match(
+                new RegExp(
+                    `y="([0-9.]+)"[^>]*weight="500"[^>]*>${text}</text>`,
+                ),
+            )![1],
+        );
 
     it('orders rows by descending natural order, lowest next to the CPU lanes', () => {
         const svg = buildGanttSvg(run(texts(['10', '2', 'A']), 4));
 
-        expect(labelY(svg, 'Tarefa A')).toBeLessThan(labelY(svg, 'Tarefa 10'));
-        expect(labelY(svg, 'Tarefa 10')).toBeLessThan(labelY(svg, 'Tarefa 2'));
-        expect(labelY(svg, 'Tarefa 2')).toBeLessThan(
-            labelY(svg, 'PROCESSADORES'),
-        );
+        expect(labelY(svg, 'A')).toBeLessThan(labelY(svg, '10'));
+        expect(labelY(svg, '10')).toBeLessThan(labelY(svg, '2'));
+        expect(labelY(svg, '2')).toBeLessThan(labelY(svg, 'PROCESSADORES'));
     });
 
     it('escapes an ID everywhere it is written, so the document stays well formed', () => {
@@ -365,7 +382,7 @@ describe('buildGanttSvg with free-text task IDs (DEC-48)', () => {
         const escaped = '&lt;&amp;&quot;';
 
         expect(svg).toContain(`data-task="${escaped}"`);
-        expect(svg).toContain(`>Tarefa ${escaped}</text>`);
+        expect(svg).toContain(`>${escaped}</text>`);
         expect(svg).toContain(`Execução: tarefa ${escaped} #1`);
         expect(svg).not.toContain('<&');
         expect(svg).not.toContain('data-task="<');
@@ -375,13 +392,17 @@ describe('buildGanttSvg with free-text task IDs (DEC-48)', () => {
         const id = 'x'.repeat(32);
         const svg = buildGanttSvg(run(texts([id]), 4));
 
-        expect(svg).not.toContain(`>Tarefa ${id}</text>`);
+        expect(svg).not.toContain(`>${id}</text>`);
         expect(svg).toMatch(/>x{1,9}…<title>Tarefa x{32}<\/title><\/text>/);
     });
 
-    it('keeps the label of a numeric ID exactly as before', () => {
-        const svg = buildGanttSvg(run(texts(['100']), 4));
+    it.each(['Ps02', 'a003', 'esp02', 'abcdef', '100'])(
+        'shows the bare ID %s, with no prefix and no tooltip',
+        (id) => {
+            const svg = buildGanttSvg(run(texts([id]), 4));
 
-        expect(svg).toContain('>Tarefa 100</text>');
-    });
+            expect(svg).toContain(`>${id}</text>`);
+            expect(svg).not.toContain(`Tarefa ${id}`);
+        },
+    );
 });

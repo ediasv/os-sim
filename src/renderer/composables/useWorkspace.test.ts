@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ConfigFileResult } from '../../shared/configFile';
 import type { ImageFileResult } from '../../shared/imageFile';
 import { currentError, dismissError } from '../errors';
-import { useWorkspace } from './useWorkspace';
+import { RUN_FRAME_BUDGET_MS, useWorkspace } from './useWorkspace';
 
 // Lets a test make `next` fail like a core refusal, which no short
 // configuration reaches (the core only refuses past its length limit).
@@ -253,19 +253,40 @@ describe('useWorkspace', () => {
         expect(workspace.taskCount.value).toBe(2);
     });
 
-    it('loads a file with a missing period and warns per task, apart from errors (DEC-29)', async () => {
-        const workspace = await prepared('RM;5;1\n1;FFFFFF;0;2;0;20\n');
+    it('loads a file, refuses the task that fails the schedulability test and warns apart from errors (DEC-54)', async () => {
+        const workspace = await prepared(
+            'RM;5;1\n1;FFFFFF;0;3;4;4\n2;000001;0;2;4;4\n',
+        );
 
         expect(workspace.taskCount.value).toBe(1);
         expect(workspace.notices.value).toHaveLength(1);
         expect(workspace.notices.value[0]).toMatchObject({
             tone: 'warning',
-            title: 'Período padrão aplicado',
+            title: 'Avisos na carga do arquivo',
         });
         expect(workspace.notices.value[0]!.message).toMatch(
-            /^Linha 2, campo periodo.*tarefa 1/,
+            /^Linha 3, campo tarefa: a tarefa 2 foi recusada/,
         );
-        expect(workspace.config.value.tasks[0]?.period).toBe(15);
+        expect(workspace.config.value.tasks[0]?.id).toBe('1');
+    });
+
+    it('lists the ignored BS fields and the refused tasks in one readable warning, one per line', async () => {
+        const workspace = await prepared(
+            'RM;5;1\nBS1;00FF00;0;2;0;20\n1;FFFFFF;0;3;4;4\n2;000001;0;2;4;4\n',
+        );
+
+        const notice = workspace.notices.value[0]!;
+        expect(notice.tone).toBe('warning');
+        const lines = notice.message.split('\n');
+        expect(lines.some((l) => /o servidor BS1 é do tipo BS/.test(l))).toBe(
+            true,
+        );
+        expect(
+            lines.some((l) => /a tarefa 2 foi recusada.*não exato/.test(l)),
+        ).toBe(true);
+        // Every line says where it comes from, with no internal code.
+        expect(lines.every((l) => /^Linha \d+, campo /.test(l))).toBe(true);
+        expect(notice.message).not.toMatch(/DEC-\d+|bs-ignored-field/);
     });
 
     it('a refusal appears as a message and keeps the step; success clears it', async () => {
@@ -410,6 +431,92 @@ describe('useWorkspace run to end (#36, DEC-49, DEC-51)', () => {
         expect(workspace.running.value).toBe(false);
         expect(workspace.available.value.has('step-forward')).toBe(true);
     }, 20000);
+
+    describe('yielding by elapsed time (DEC-61)', () => {
+        /**
+         * A fake clock that advances `stepMs` on every reading and a yield that
+         * only counts turns, so no assertion depends on wall-clock time.
+         */
+        function paced(stepMs: number) {
+            let time = 0;
+            const turns: number[] = [];
+            let readings = 0;
+            return {
+                turns,
+                pacing: {
+                    now: () => {
+                        readings += 1;
+                        time += stepMs;
+                        return time;
+                    },
+                    yieldToUi: () => {
+                        turns.push(readings);
+                        return Promise.resolve();
+                    },
+                },
+            };
+        }
+
+        async function preparedWith(
+            pacing: Parameters<typeof useWorkspace>[0],
+        ) {
+            stubFile(loaded(LONG_RUN));
+            const workspace = useWorkspace(pacing);
+            workspace.handle('load-config');
+            await vi.waitFor(() =>
+                expect(workspace.taskCount.value).toBeGreaterThan(0),
+            );
+            return workspace;
+        }
+
+        const finished = (workspace: ReturnType<typeof useWorkspace>) =>
+            vi.waitFor(() =>
+                expect(workspace.notices.value[0]?.title).toBe(
+                    'Simulação concluída',
+                ),
+            );
+
+        it('computes several steps per turn and yields only once the frame budget is spent', async () => {
+            // Each clock reading costs a quarter of the budget: a turn reads
+            // the clock once to start and once per step, so it runs 4 steps.
+            const { turns, pacing } = paced(RUN_FRAME_BUDGET_MS / 4);
+            const workspace = await preparedWith(pacing);
+
+            workspace.handle('run-all');
+            await finished(workspace);
+
+            const steps = workspace.clock.value!;
+            expect(steps).toBeGreaterThan(8);
+            expect(turns.length).toBe(Math.floor(steps / 4));
+            expect(turns.length).toBeLessThan(steps);
+        });
+
+        it('always computes at least one step per turn, even when the clock jumps past the budget', async () => {
+            const { turns, pacing } = paced(RUN_FRAME_BUDGET_MS * 10);
+            const workspace = await preparedWith(pacing);
+
+            workspace.handle('run-all');
+            await finished(workspace);
+
+            expect(turns.length).toBe(workspace.clock.value! - 1);
+        });
+
+        it('keeps the same step sequence and history as stepping one tick at a time', async () => {
+            const { pacing } = paced(RUN_FRAME_BUDGET_MS / 3);
+            const workspace = await preparedWith(pacing);
+            workspace.handle('run-all');
+            await finished(workspace);
+
+            const manual = await preparedWith({});
+            while (manual.clock.value !== workspace.clock.value) {
+                manual.handle('step-forward');
+            }
+
+            expect(workspace.history.value).toEqual(manual.history.value);
+            workspace.handle('step-back');
+            expect(workspace.clock.value).toBe(manual.clock.value! - 1);
+        });
+    });
 
     it('keeps the recorded steps so Voltar tick works after the run', async () => {
         const workspace = await prepared();
@@ -572,9 +679,9 @@ describe('useWorkspace replacing the configuration (FE-04)', () => {
         expect(workspace.config.value.algorithm).toBe('EDF');
     });
 
-    it('shows the defaulted-period warnings only once the file is accepted', async () => {
+    it('shows the load warnings only once the file is accepted', async () => {
         const workspace = await running();
-        stubFile(loaded('RM;5;1\n1;FFFFFF;0;2;0;20\n'));
+        stubFile(loaded('RM;5;1\nBS1;FFFFFF;0;2;0;20\n'));
         workspace.handle('load-config');
         await vi.waitFor(() =>
             expect(workspace.dialog.value?.kind).toBe('replace'),
@@ -584,7 +691,7 @@ describe('useWorkspace replacing the configuration (FE-04)', () => {
         workspace.confirmReplace();
 
         expect(workspace.notices.value[0]?.title).toBe(
-            'Período padrão aplicado',
+            'Avisos na carga do arquivo',
         );
     });
 });
@@ -830,16 +937,28 @@ describe('useWorkspace preparation edits (#36 part 2)', () => {
         expect(workspace.available.value.has('edit-task')).toBe(true);
     });
 
-    it('period zero is refused with its reason and nothing changes', () => {
+    it('period zero adds an aperiodic task, with no deadline', () => {
         const workspace = useWorkspace();
         workspace.handle('add-task');
 
-        const issues = workspace.saveTask(task({ period: 0 }));
+        const issues = workspace.saveTask(task({ period: 0, deadline: 0 }));
+
+        expect(issues).toEqual([]);
+        expect(workspace.taskCount.value).toBe(1);
+    });
+
+    it('a task that fails the schedulability test is refused and nothing changes', () => {
+        const workspace = useWorkspace();
+        workspace.handle('add-task');
+
+        const issues = workspace.saveTask(
+            task({ duration: 20, period: 10, deadline: 10 }),
+        );
 
         expect(issues).toEqual([
             expect.objectContaining({
-                field: 'period',
-                message: expect.stringContaining('maior que zero'),
+                field: 'duration',
+                message: expect.stringContaining('teste de escalonabilidade'),
             }),
         ]);
         expect(workspace.taskCount.value).toBe(0);

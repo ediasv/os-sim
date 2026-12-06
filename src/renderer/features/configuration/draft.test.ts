@@ -9,9 +9,10 @@ import {
     saveTask,
     suggestColor,
 } from './draft';
+import { withDerivedShape } from '../../../core/taskKind';
 
 function task(id: string, color: string, extra = {}): TaskDefinition {
-    return {
+    return withDerivedShape({
         id,
         color,
         arrival: 0,
@@ -20,7 +21,7 @@ function task(id: string, color: string, extra = {}): TaskDefinition {
         deadline: 10,
         rawEvents: '',
         ...extra,
-    };
+    });
 }
 
 const withTasks = (...tasks: TaskDefinition[]): SystemConfig => ({
@@ -129,20 +130,130 @@ describe('saveTask', () => {
         expect(result.ok && result.config.tasks).toHaveLength(2);
     });
 
-    it('refuses period zero with its reason and changes nothing (DEC-29)', () => {
-        const base = withTasks(task('2', 'AAAAAA'));
+    it('accepts period 0 as an aperiodic task, with no deadline', () => {
+        const result = saveTask(
+            withTasks(task('2', 'AAAAAA')),
+            { ...values, period: 0, deadline: 0 },
+            null,
+        );
 
-        const result = saveTask(base, { ...values, period: 0 }, null);
+        expect(result.ok && result.config.tasks[1]).toMatchObject({
+            kind: 'aperiodic',
+            period: 0,
+            deadline: 0,
+        });
+    });
+
+    it('accepts a negative period with its list as a sporadic task', () => {
+        const result = saveTask(
+            withTasks(task('2', 'AAAAAA')),
+            {
+                ...values,
+                duration: 1,
+                period: -4,
+                deadline: 0,
+                rawEvents: '0,5,10',
+            },
+            null,
+        );
+
+        expect(result.ok && result.config.tasks[1]).toMatchObject({
+            kind: 'sporadic',
+            events: [0, 5, 10],
+            rawEvents: '0,5,10',
+        });
+    });
+
+    it('relays the reason of an invalid list of instants at its field', () => {
+        const result = saveTask(
+            DEFAULT_CONFIG,
+            { ...values, period: -4, deadline: 0, rawEvents: '0,2' },
+            null,
+        );
+
+        expect(!result.ok && result.issues[0]).toMatchObject({
+            field: 'events',
+            message: expect.stringContaining('intervalo mínimo'),
+        });
+    });
+
+    it('refuses a deadline of 0 for a periodic task', () => {
+        const result = saveTask(
+            DEFAULT_CONFIG,
+            { ...values, deadline: 0 },
+            null,
+        );
 
         expect(result.ok).toBe(false);
+        expect(!result.ok && result.issues[0].field).toBe('deadline');
+    });
+
+    it('refuses a task that fails the schedulability test, with the numbers, and changes nothing', () => {
+        const base = withTasks(task('2', 'AAAAAA', { duration: 6 }));
+
+        const result = saveTask(
+            base,
+            { ...values, duration: 3, period: 10, deadline: 10 },
+            null,
+        );
+
         expect(!result.ok && result.issues).toEqual([
             expect.objectContaining({
-                field: 'period',
+                field: 'duration',
                 taskIndex: 1,
-                message: expect.stringContaining('maior que zero'),
+                message: expect.stringContaining(
+                    'utilização antes 0,600; com a tarefa 0,900; teto 0,828',
+                ),
             }),
         ]);
         expect(base.tasks).toHaveLength(1);
+    });
+
+    it('says a refused server leaves the requests competing with the periodic tasks, and a periodic task does not', () => {
+        const base = withTasks(task('2', 'AAAAAA', { duration: 6 }));
+        const refuse = (id: string) => {
+            const result = saveTask(
+                base,
+                { ...values, id, duration: 3, period: 10, deadline: 10 },
+                null,
+            );
+            return !result.ok ? result.issues[0].message : '';
+        };
+        const consequence = 'concorrer direto com as periódicas';
+
+        expect(refuse('PS1')).toContain(consequence);
+        expect(refuse('3')).not.toContain(consequence);
+    });
+
+    it('refuses a typed id that another task already uses, at the id field', () => {
+        const base = withTasks(task('PS1', 'AAAAAA'));
+
+        const result = saveTask(
+            base,
+            { ...values, id: 'ps1', color: 'BBBBBB' },
+            null,
+        );
+
+        expect(!result.ok && result.issues[0]).toMatchObject({
+            field: 'id',
+            taskIndex: 1,
+        });
+        expect(base.tasks).toHaveLength(1);
+    });
+
+    it('judges an edited task against the others, not against itself', () => {
+        const base = withTasks(
+            task('1', 'AAAAAA', { duration: 4 }),
+            task('2', 'BBBBBB', { duration: 4 }),
+        );
+
+        const result = saveTask(
+            base,
+            { ...values, id: '1', color: 'AAAAAA', duration: 4, period: 10 },
+            '1',
+        );
+
+        expect(result.ok).toBe(true);
     });
 
     it('relays the core reasons, such as a color already used', () => {
@@ -170,6 +281,32 @@ describe('saveTask', () => {
 
         expect(result.ok).toBe(false);
         expect(!result.ok && result.issues[0].field).toBe('duration');
+    });
+});
+
+describe('applySystem and the schedulability test', () => {
+    it('refuses a change that no longer fits, at the field changed', () => {
+        const base = {
+            ...withTasks(
+                task('1', 'AAAAAA', { duration: 9 }),
+                task('2', 'BBBBBB', { duration: 9 }),
+            ),
+            algorithm: 'EDF' as const,
+            cpuCount: 2,
+        };
+
+        const result = applySystem(base, {
+            algorithm: 'EDF',
+            quantum: 5,
+            cpuCount: 1,
+        });
+
+        expect(!result.ok && result.issues).toEqual([
+            expect.objectContaining({
+                field: 'cpuCount',
+                message: expect.stringContaining('teto 1,000 (EDF, 1 CPU)'),
+            }),
+        ]);
     });
 });
 

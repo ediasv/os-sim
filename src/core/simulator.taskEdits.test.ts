@@ -3,20 +3,22 @@ import { DEFAULT_CONFIG, type TaskDefinition } from './domain';
 import { createSimulator } from './createSimulator';
 import { findInconsistencies } from './consistency';
 import { EditRefusal } from './refusal';
+import { withDerivedShape } from './taskKind';
 
 const task = (
     id = '1',
     changes: Partial<TaskDefinition> = {},
-): TaskDefinition => ({
-    id,
-    color: id === '1' ? '112233' : '445566',
-    arrival: 0,
-    duration: 5,
-    period: 2,
-    deadline: 3,
-    rawEvents: '',
-    ...changes,
-});
+): TaskDefinition =>
+    withDerivedShape({
+        id,
+        color: id === '1' ? '112233' : '445566',
+        arrival: 0,
+        duration: 5,
+        period: 2,
+        deadline: 3,
+        rawEvents: '',
+        ...changes,
+    });
 const make = () => createSimulator({ ...DEFAULT_CONFIG, tasks: [task()] });
 
 describe('task color edit in the engine', () => {
@@ -278,7 +280,18 @@ describe('task period edit in the engine', () => {
         expect(sim.getCurrentSnapshot().tasks[0].nextActivation).toBeNull();
     });
     it('keeps the older incomplete job as the only eligible one (DEC-02)', () => {
-        const sim = periodic({ duration: 20, deadline: 100 });
+        // Ten CPUs so the schedulability test (B.3) lets the overload through.
+        const sim = createSimulator({
+            ...DEFAULT_CONFIG,
+            cpuCount: 10,
+            tasks: [
+                task('1', {
+                    period: 5,
+                    deadline: 100,
+                    duration: 20,
+                }),
+            ],
+        });
         advanceTo(sim, 13);
         sim.edit([{ kind: 'taskPeriod', taskId: '1', period: 2 }]);
         const snapshot = sim.getCurrentSnapshot();
@@ -345,7 +358,8 @@ describe('task period edit in the engine', () => {
 describe('characteristic edits together (DEC-37, DEC-39)', () => {
     const periodic = (
         tasks = [task('1', { period: 5, deadline: 5, duration: 1 })],
-    ) => createSimulator({ ...DEFAULT_CONFIG, tasks });
+        cpuCount = 1,
+    ) => createSimulator({ ...DEFAULT_CONFIG, cpuCount, tasks });
     type Sim = ReturnType<typeof periodic>;
     const advanceTo = (sim: Sim, clock: number) => {
         while (sim.getCurrentSnapshot().clock < clock) {
@@ -453,7 +467,8 @@ describe('characteristic edits together (DEC-37, DEC-39)', () => {
 
     describe('after going back with restore', () => {
         const build = () => {
-            const sim = periodic();
+            // Two CPUs: the shorter period edited later would exceed one (B.3).
+            const sim = periodic(undefined, 2);
             advanceTo(sim, 3);
             sim.edit([{ kind: 'taskDuration', taskId: '1', duration: 4 }]);
             advanceTo(sim, 8);
@@ -580,12 +595,13 @@ describe('characteristic edits together (DEC-37, DEC-39)', () => {
         it('orders events per task in list order, then CPU events', () => {
             const sim = busy(2);
             advanceTo(sim, 13);
+            // The CPU goes first so the periods stay within the ceiling (B.3).
             sim.edit([
+                { kind: 'cpuCount', cpuCount: 2 },
                 { kind: 'taskPeriod', taskId: '2', period: 2 },
                 { kind: 'taskState', taskId: '2', state: 'suspended' },
                 { kind: 'taskPeriod', taskId: '1', period: 2 },
                 { kind: 'taskState', taskId: '1', state: 'forced' },
-                { kind: 'cpuCount', cpuCount: 2 },
             ]);
             const order = sim
                 .getCurrentSnapshot()

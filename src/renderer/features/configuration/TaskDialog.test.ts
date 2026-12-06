@@ -26,14 +26,14 @@ const button = (wrapper: ReturnType<typeof mount>, text: string) =>
     wrapper.findAll('button').find((b) => b.text() === text);
 
 describe('TaskDialog', () => {
-    it('adds: titled as new, with the id fixed and the default period', () => {
+    it('adds: titled as new, with the suggested id editable and the default period', () => {
         const wrapper = mount(TaskDialog, { props: base });
 
         expect(wrapper.get('[role="dialog"]').text()).toContain(
             'Adicionar tarefa',
         );
         expect(field(wrapper, 'ID').element.value).toBe('2');
-        expect(field(wrapper, 'ID').element.disabled).toBe(true);
+        expect(field(wrapper, 'ID').element.disabled).toBe(false);
         expect(field(wrapper, 'Período').element.value).toBe('15');
         expect(button(wrapper, 'Remover tarefa')).toBeUndefined();
     });
@@ -46,6 +46,7 @@ describe('TaskDialog', () => {
         expect(wrapper.get('[role="dialog"]').text()).toContain(
             'Editar Tarefa 2',
         );
+        expect(field(wrapper, 'ID').element.disabled).toBe(true);
         await button(wrapper, 'Remover tarefa')!.trigger('click');
         expect(wrapper.emitted('remove')).toHaveLength(1);
     });
@@ -69,9 +70,94 @@ describe('TaskDialog', () => {
                     duration: 3,
                     period: 20,
                     deadline: 9,
+                    rawEvents: '',
                 },
             ],
         ]);
+    });
+
+    it('sends the typed id, trimmed, when adding, and keeps the id when editing', async () => {
+        const adding = mount(TaskDialog, { props: base });
+        await field(adding, 'ID').setValue(' PS1 ');
+        await button(adding, 'Aplicar')!.trigger('click');
+        expect(adding.emitted('apply')![0][0]).toMatchObject({ id: 'PS1' });
+
+        const editing = mount(TaskDialog, {
+            props: { ...base, editing: true },
+        });
+        await button(editing, 'Aplicar')!.trigger('click');
+        expect(editing.emitted('apply')![0][0]).toMatchObject({ id: '2' });
+    });
+
+    it('shows the reason about the id at the id field', () => {
+        const wrapper = mount(TaskDialog, {
+            props: {
+                ...base,
+                issues: [
+                    {
+                        field: 'id',
+                        taskIndex: 1,
+                        message: 'O id 2 já está em uso.',
+                    },
+                ],
+            },
+        });
+
+        expect(field(wrapper, 'ID').attributes('aria-invalid')).toBe('true');
+        expect(wrapper.text()).toContain('O id 2 já está em uso.');
+    });
+
+    it('shows the list of instants only while the period is negative and sends it then', async () => {
+        const wrapper = mount(TaskDialog, { props: base });
+        expect(wrapper.text()).not.toContain('Instantes de chegada');
+
+        await field(wrapper, 'Período').setValue('-4');
+        await field(wrapper, 'Prazo relativo').setValue('0');
+        await field(wrapper, 'Instantes de chegada').setValue(' 0, 5 ');
+        await button(wrapper, 'Aplicar')!.trigger('click');
+
+        const [[values]] = wrapper.emitted('apply') as [
+            [{ period: number; deadline: number; rawEvents: string }],
+        ];
+        expect(values).toMatchObject({
+            period: -4,
+            deadline: 0,
+            rawEvents: '0, 5',
+        });
+
+        await field(wrapper, 'Período').setValue('0');
+        expect(wrapper.text()).not.toContain('Instantes de chegada');
+        await button(wrapper, 'Aplicar')!.trigger('click');
+        expect(wrapper.emitted('apply')![1][0]).toMatchObject({
+            period: 0,
+            rawEvents: '',
+        });
+    });
+
+    it('shows the reason of the list of instants at its field', () => {
+        const issues: ConfigIssue[] = [
+            { field: 'events', taskIndex: 1, message: 'A lista é inválida.' },
+        ];
+        const wrapper = mount(TaskDialog, {
+            props: {
+                ...base,
+                initial: { ...initial, period: -4, rawEvents: '0,1' },
+                issues,
+            },
+        });
+        expect(
+            field(wrapper, 'Instantes de chegada').attributes('aria-invalid'),
+        ).toBe('true');
+        expect(field(wrapper, 'Instantes de chegada').element.value).toBe(
+            '0,1',
+        );
+    });
+
+    it('explains no deadline and the period types', () => {
+        const wrapper = mount(TaskDialog, { props: base });
+        expect(wrapper.text()).toContain('sem prazo');
+        expect(wrapper.text()).toContain('aperiódica');
+        expect(wrapper.text()).toContain('esporádica');
     });
 
     it('does not decide validity: zero and blank go to the owner as typed', async () => {

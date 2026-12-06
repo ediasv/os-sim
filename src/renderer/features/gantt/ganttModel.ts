@@ -13,9 +13,11 @@ import type {
     DeepReadonly,
     ExecutionSlice,
     JobRef,
+    ServerKind,
     SimulationEvent,
     SimulationSnapshot,
     TaskId,
+    TaskKind,
 } from '../../../core/domain';
 import { compareTaskIds } from '../../../core/taskId';
 import { cpuOffSummary } from '../../snapshotQueries';
@@ -31,7 +33,12 @@ export type MarkerKind =
     | 'preemption'
     | 'quantum-expired'
     // A concluded task with interrupted jobs; a natural end is 'task-finished'.
-    | 'task-terminated';
+    | 'task-terminated'
+    // Server markers (B.4): the budget returned, ran out by serving requests,
+    // or was given up by a polling server with nothing to serve.
+    | 'capacity-replenished'
+    | 'capacity-exhausted'
+    | 'capacity-discarded';
 
 /** Names shown on the markers and in the legend (A.2.2, A.4.3). */
 export const MARKER_TEXT: Readonly<
@@ -60,6 +67,18 @@ export const MARKER_TEXT: Readonly<
         label: 'Encerramento da tarefa',
         legend: 'Encerramento (jobs interrompidos)',
     },
+    'capacity-replenished': {
+        label: 'Reposição de capacidade',
+        legend: 'Capacidade reposta (servidor)',
+    },
+    'capacity-exhausted': {
+        label: 'Capacidade esgotada',
+        legend: 'Capacidade esgotada (servidor)',
+    },
+    'capacity-discarded': {
+        label: 'Capacidade descartada',
+        legend: 'Capacidade descartada (servidor sem fila)',
+    },
 };
 
 /**
@@ -70,7 +89,20 @@ export type ExtraLegendItem =
     | 'suspended'
     | 'forced'
     | 'cpu-absent'
-    | 'task-terminated';
+    | 'task-terminated'
+    | 'server-run'
+    | 'served'
+    | 'capacity-replenished'
+    | 'capacity-exhausted'
+    | 'capacity-discarded';
+
+/** Extra legend entries drawn with an event marker rather than a swatch. */
+export const EXTRA_LEGEND_MARKERS: readonly (ExtraLegendItem & MarkerKind)[] = [
+    'task-terminated',
+    'capacity-replenished',
+    'capacity-exhausted',
+    'capacity-discarded',
+];
 
 /** Legend text of those entries; shared so tela and SVG word them alike. */
 export const EXTRA_LEGEND_TEXT: Readonly<Record<ExtraLegendItem, string>> = {
@@ -78,6 +110,11 @@ export const EXTRA_LEGEND_TEXT: Readonly<Record<ExtraLegendItem, string>> = {
     forced: 'Forçada',
     'cpu-absent': 'CPU removida',
     'task-terminated': MARKER_TEXT['task-terminated'].legend,
+    'server-run': 'Servidor executando (hachura)',
+    served: 'Requisição servida (borda tracejada)',
+    'capacity-replenished': MARKER_TEXT['capacity-replenished'].legend,
+    'capacity-exhausted': MARKER_TEXT['capacity-exhausted'].legend,
+    'capacity-discarded': MARKER_TEXT['capacity-discarded'].legend,
 };
 
 /** Legend order of the Figma frame. */
@@ -112,11 +149,28 @@ export interface GanttMarker {
     readonly description: string;
 }
 
+/**
+ * Interval in which a server serves at least one request (B.4): the same CPUs
+ * and requests throughout. Capacity is global, so several requests of one
+ * server may run at once and the lane lists every CPU in use.
+ */
+export interface ServerRun extends Span {
+    /** CPUs running requests of this server, ascending. */
+    readonly cpus: readonly number[];
+    /** Requests being served, in the order of `cpus`. */
+    readonly jobs: readonly JobRef[];
+}
+
 export interface TaskLane {
     readonly id: TaskId;
     /** Configured color, six hex digits without `#`. */
     readonly color: string;
+    readonly kind: TaskKind;
+    readonly serverKind: ServerKind | null;
+    /** Slices of the task's own jobs; `server` is set when a server served it. */
     readonly running: readonly ExecutionSlice[];
+    /** Empty unless the task is a server, which has no jobs of its own. */
+    readonly serverRuns: readonly ServerRun[];
     readonly ready: readonly ReadySegment[];
     /** From `suspension` to `resumption`, the task end or the clock (REQ-09). */
     readonly suspended: readonly Span[];
@@ -154,6 +208,45 @@ export interface GanttModel {
 /** "#n" label of a job, as shown on segments and markers. */
 export const jobLabel = (job: JobRef): string => `#${job.index + 1}`;
 
+/** "CPU 1" or "CPUs 1, 2": the CPUs a segment uses. */
+export function cpuListLabel(cpus: readonly number[]): string {
+    return `${cpus.length === 1 ? 'CPU' : 'CPUs'} ${cpus.join(', ')}`;
+}
+
+/**
+ * Candidate labels of a request's execution bar, longest first: the renderer
+ * picks the first that fits. A served request names its server (B.4).
+ */
+export function sliceLabels(slice: DeepReadonly<ExecutionSlice>): string[] {
+    const base = `CPU ${slice.cpuId} · ${jobLabel(slice.job)}`;
+    return slice.server === null
+        ? [base, `CPU ${slice.cpuId}`]
+        : [`${base} · ${slice.server}`, base, `CPU ${slice.cpuId}`];
+}
+
+/** Tooltip of a request's execution bar. */
+export function sliceTitle(slice: DeepReadonly<ExecutionSlice>): string {
+    const served =
+        slice.server === null ? '' : `, servida pelo servidor ${slice.server}`;
+    return `Execução: tarefa ${slice.job.taskId} ${jobLabel(slice.job)} na CPU ${slice.cpuId}${served}, [${slice.start}, ${slice.end})`;
+}
+
+/** Candidate labels of a server's bar: the CPUs it uses at that time. */
+export function serverRunLabels(run: DeepReadonly<ServerRun>): string[] {
+    return [cpuListLabel(run.cpus), `CPU ${run.cpus[0]}`];
+}
+
+/** Tooltip of a server's bar: which requests it serves and on which CPUs. */
+export function serverRunTitle(
+    serverId: TaskId,
+    run: DeepReadonly<ServerRun>,
+): string {
+    const served = run.jobs
+        .map((job, i) => `${job.taskId} ${jobLabel(job)} (CPU ${run.cpus[i]})`)
+        .join(', ');
+    return `Servidor ${serverId} executando: ${served}; ${cpuListLabel(run.cpus)}, [${run.start}, ${run.end})`;
+}
+
 /** Task whose lane carries the marker of this event; null for CPU events. */
 function eventTask(event: DeepReadonly<SimulationEvent>): TaskId | null {
     switch (event.kind) {
@@ -167,6 +260,8 @@ function eventTask(event: DeepReadonly<SimulationEvent>): TaskId | null {
         case 'tie-break':
             return event.winner.taskId;
         case 'task-finished':
+        case 'capacity-replenished':
+        case 'capacity-exhausted':
             return event.taskId;
         default:
             return null;
@@ -190,6 +285,10 @@ function eventDescription(
             return `${label}: venceu tarefa ${event.winner.taskId} ${jobLabel(event.winner)} entre ${event.candidates.length} candidatos, ${at}`;
         case 'quantum-expired':
             return `${label}: tarefa ${event.job.taskId} ${jobLabel(event.job)} na CPU ${event.cpuId}, ${at}`;
+        case 'capacity-replenished':
+            return `${label}: servidor ${event.taskId}, capacidade ${event.capacity}, ${at}`;
+        case 'capacity-exhausted':
+            return `${label}: servidor ${event.taskId}, ${event.reason === 'spent' ? 'gasta pelas requisições' : 'descartada por não haver requisição na fila'}, ${at}`;
         case 'activation':
         case 'completion':
         case 'deadline-miss':
@@ -239,13 +338,25 @@ function readySpans(
     return spans.filter((span) => span.end > span.start);
 }
 
-/** True when the last calculated state already ends every task (FE-18). */
+/**
+ * True when the last calculated state already ends every task (FE-18).
+ * Servers are ignored, as in the core: they create no jobs and never emit
+ * `task-finished`, so they cannot hold the end (REQ-13, DEC-53, DEC-55 item 5).
+ * Every other task still needs `task-finished`; the core also accepts tasks
+ * concluded or interrupted by an edit, which this check does not (FE-18).
+ */
 export function isFinalSnapshot(snapshot: Snapshot): boolean {
     const finished = new Set<TaskId>();
     for (const event of snapshot.events) {
         if (event.kind === 'task-finished') finished.add(event.taskId);
     }
-    return snapshot.tasks.length > 0 && finished.size === snapshot.tasks.length;
+    const counted = snapshot.tasks.filter(
+        (tcb) => tcb.definition.kind !== 'server',
+    );
+    return (
+        counted.length > 0 &&
+        counted.every((tcb) => finished.has(tcb.definition.id))
+    );
 }
 
 /** Instant a task ended (`task-finished`), or null while it goes on. */
@@ -331,6 +442,58 @@ function cpuAbsences(snapshot: Snapshot): Map<number, Span[]> {
     return gaps;
 }
 
+function markerKindOf(event: DeepReadonly<SimulationEvent>): MarkerKind {
+    if (event.kind === 'task-finished' && event.interrupted.length > 0) {
+        return 'task-terminated';
+    }
+    if (event.kind === 'capacity-exhausted' && event.reason === 'discarded') {
+        return 'capacity-discarded';
+    }
+    return event.kind as MarkerKind;
+}
+
+/**
+ * Intervals in which requests of `serverId` execute. Slices of different CPUs
+ * overlap and start apart, so the time line is cut at every slice boundary and
+ * neighbours with the same CPUs and requests are merged back.
+ */
+function serverRuns(snapshot: Snapshot, serverId: TaskId): ServerRun[] {
+    const served = snapshot.executions.filter(
+        (slice) => slice.server === serverId,
+    );
+    const cuts = [
+        ...new Set(served.flatMap((slice) => [slice.start, slice.end])),
+    ].sort((a, b) => a - b);
+    const runs: ServerRun[] = [];
+    const signature = (jobs: readonly JobRef[]): string =>
+        jobs.map((job) => `${job.taskId}:${job.index}`).join();
+    for (let i = 0; i + 1 < cuts.length; i++) {
+        const start = cuts[i];
+        const end = cuts[i + 1];
+        const active = served
+            .filter((slice) => slice.start <= start && slice.end >= end)
+            .sort((a, b) => a.cpuId - b.cpuId);
+        if (active.length === 0) continue;
+        const cpus = active.map((slice) => slice.cpuId);
+        const jobs = active.map((slice) => ({
+            taskId: slice.job.taskId,
+            index: slice.job.index,
+        }));
+        const last = runs.at(-1);
+        if (
+            last !== undefined &&
+            last.end === start &&
+            last.cpus.join() === cpus.join() &&
+            signature(last.jobs) === signature(jobs)
+        ) {
+            runs[runs.length - 1] = { ...last, end };
+        } else {
+            runs.push({ start, end, cpus, jobs });
+        }
+    }
+    return runs;
+}
+
 /**
  * Markers of one lane in event order. Events sharing the lane and the instant
  * stack: each gets the next `level`, so none hides another (FE-17).
@@ -342,10 +505,7 @@ function laneMarkers(snapshot: Snapshot, id: TaskId): GanttMarker[] {
         if (eventTask(event) !== id) continue;
         const level = levels.get(event.time) ?? 0;
         levels.set(event.time, level + 1);
-        const kind: MarkerKind =
-            event.kind === 'task-finished' && event.interrupted.length > 0
-                ? 'task-terminated'
-                : (event.kind as MarkerKind);
+        const kind = markerKindOf(event);
         markers.push({
             kind,
             sequence,
@@ -389,7 +549,13 @@ export function buildGanttModel(snapshot: Snapshot): GanttModel {
         return {
             id,
             color: tcb.definition.color,
+            kind: tcb.definition.kind,
+            serverKind: tcb.definition.serverKind,
             running,
+            serverRuns:
+                tcb.definition.kind === 'server'
+                    ? serverRuns(snapshot, id)
+                    : [],
             ready,
             suspended,
             forced,
@@ -415,12 +581,15 @@ export function buildGanttModel(snapshot: Snapshot): GanttModel {
     if (taskLanes.some((l) => l.forced.length > 0)) extraLegend.push('forced');
     if (cpuLanes.some((l) => l.absent.length > 0))
         extraLegend.push('cpu-absent');
-    if (
-        taskLanes.some((l) =>
-            l.markers.some((m) => m.kind === 'task-terminated'),
-        )
-    ) {
-        extraLegend.push('task-terminated');
+    // Server entries appear only when the history drew them, like the edit ones.
+    if (taskLanes.some((l) => l.serverRuns.length > 0))
+        extraLegend.push('server-run');
+    if (taskLanes.some((l) => l.running.some((s) => s.server !== null)))
+        extraLegend.push('served');
+    for (const kind of EXTRA_LEGEND_MARKERS) {
+        if (taskLanes.some((l) => l.markers.some((m) => m.kind === kind))) {
+            extraLegend.push(kind);
+        }
     }
 
     return {

@@ -10,8 +10,9 @@ import { DRAW_SEED } from './draw';
 import { rmPolicy } from './policies';
 import { Simulator } from './simulator';
 import { createInitialState, restoreState, takeSnapshot } from './snapshot';
+import { withDerivedShape } from './taskKind';
 
-const periodic: TaskDefinition = {
+const periodic: TaskDefinition = withDerivedShape({
     id: '1',
     color: 'F0E0D0',
     arrival: 0,
@@ -19,13 +20,13 @@ const periodic: TaskDefinition = {
     period: 5,
     deadline: 5,
     rawEvents: '',
-};
-const aperiodic: TaskDefinition = {
+});
+const aperiodic: TaskDefinition = withDerivedShape({
     ...periodic,
     id: '2',
     color: '000000',
     period: 0,
-};
+});
 
 const twoCpus: SystemConfig = {
     ...DEFAULT_CONFIG,
@@ -86,6 +87,7 @@ describe('takeSnapshot', () => {
             state: 'running',
             completedAt: null,
             deadlineMissed: false,
+            servedBy: null,
         });
         state.cpus[0].running = { taskId: '1', index: 0 };
         state.events.push({

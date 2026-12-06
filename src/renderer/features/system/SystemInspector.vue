@@ -1,14 +1,34 @@
 <script setup lang="ts">
 import type { CpuOffInterval } from '../../../core/cpuOff';
 import type { JobState } from '../../../core/domain';
+import { formatDeadline } from '../../snapshotQueries';
 import type {
     SystemCpu,
     SystemCpuCondition,
     SystemJob,
     SystemData,
+    SystemServer,
 } from './system';
 
 defineProps<{ data: SystemData }>();
+
+const decimal = (value: number): string => value.toFixed(3).replace('.', ',');
+
+/** Which server took a request, appended to the job line. */
+const service = (job: SystemJob): string =>
+    job.servedBy === null ? '' : ` · servida por ${job.servedBy}`;
+
+function capacityLabel(server: SystemServer): string {
+    return server.capacity === null
+        ? 'sem limite próprio'
+        : `capacidade ${server.capacity} de ${server.maxCapacity}`;
+}
+
+function replenishLabel(server: SystemServer): string {
+    return server.nextReplenishment === null
+        ? ''
+        : ` · próxima reposição em t = ${server.nextReplenishment}`;
+}
 
 const conditionLabels: Readonly<Record<SystemCpuCondition, string>> = {
     running: 'Ocupada',
@@ -82,7 +102,7 @@ function offDetail(cpu: SystemCpu): string {
                                 }"
                                 aria-hidden="true"
                             />
-                            {{ jobLabel(cpu.job) }}
+                            {{ jobLabel(cpu.job) }}{{ service(cpu.job) }}
                         </template>
                         <template v-else>—</template>
                     </span>
@@ -99,6 +119,61 @@ function offDetail(cpu: SystemCpu): string {
             </li>
         </ul>
 
+        <section
+            v-if="data.servers.length > 0"
+            class="system-inspector__section"
+        >
+            <h3>SERVIDORES</h3>
+            <ul
+                class="system-inspector__list system-inspector__scroll"
+                data-testid="server-list"
+            >
+                <li
+                    v-for="server in data.servers"
+                    :key="server.id"
+                    class="system-inspector__item"
+                    data-testid="server-row"
+                >
+                    <span
+                        class="system-inspector__swatch"
+                        :style="{ backgroundColor: `#${server.color}` }"
+                        aria-hidden="true"
+                    />
+                    Servidor {{ server.id }} ({{ server.kind }}) ·
+                    {{ capacityLabel(server) }}{{ replenishLabel(server) }} ·
+                    <template v-if="server.serving.length === 0">
+                        sem requisição em execução
+                    </template>
+                    <template v-else>
+                        atendendo
+                        {{ server.serving.map(jobLabel).join(', ') }}
+                    </template>
+                </li>
+            </ul>
+        </section>
+
+        <section v-if="data.hasServers" class="system-inspector__section">
+            <h3>FILA COMPARTILHADA DOS SERVIDORES</h3>
+            <ul
+                class="system-inspector__list system-inspector__scroll"
+                data-testid="queue-list"
+            >
+                <li v-if="data.queue.length === 0">
+                    Vazia — nenhuma requisição esperando um servidor.
+                </li>
+                <li
+                    v-for="(job, position) in data.queue"
+                    :key="`${job.ref.taskId}:${job.ref.index}`"
+                    class="system-inspector__item"
+                >
+                    {{ position + 1 }}. {{ jobLabel(job) }} · Ativação
+                    {{ job.activation }} · Prazo
+                    {{ formatDeadline(job.absoluteDeadline) }} · Duração
+                    {{ job.duration }} ticks
+                </li>
+            </ul>
+        </section>
+
         <section class="system-inspector__section">
             <h3>FILA GLOBAL DE PRONTOS</h3>
             <ul
@@ -113,8 +188,9 @@ function offDetail(cpu: SystemCpu): string {
                     :key="`${job.ref.taskId}:${job.ref.index}`"
                     class="system-inspector__item"
                 >
-                    {{ jobLabel(job) }} · Progresso: {{ job.executed }} de
-                    {{ job.duration }} ticks · Prazo {{ job.absoluteDeadline }}
+                    {{ jobLabel(job) }}{{ service(job) }} · Progresso:
+                    {{ job.executed }} de {{ job.duration }} ticks · Prazo
+                    {{ formatDeadline(job.absoluteDeadline) }}
                 </li>
             </ul>
         </section>
@@ -134,11 +210,27 @@ function offDetail(cpu: SystemCpu): string {
                     class="system-inspector__item"
                 >
                     {{ jobLabel(job) }} · Estado: {{ stateLabels[job.state] }} ·
-                    Prazo {{ job.absoluteDeadline }} · Progresso:
-                    {{ job.executed }} de {{ job.duration }} ticks · Prazo
-                    perdido: {{ job.deadlineMissed ? 'Sim' : 'Não' }}
+                    Prazo {{ formatDeadline(job.absoluteDeadline) }} ·
+                    Progresso: {{ job.executed }} de {{ job.duration }} ticks ·
+                    Prazo perdido: {{ job.deadlineMissed ? 'Sim' : 'Não' }}
                 </li>
             </ul>
+        </section>
+
+        <section class="system-inspector__section">
+            <h3>TESTE DE ESCALONABILIDADE</h3>
+            <p
+                class="system-inspector__detail system-inspector__detail--flush"
+                data-testid="schedulability"
+            >
+                Utilização U = {{ decimal(data.schedulability.utilization) }} ·
+                teto {{ decimal(data.schedulability.ceiling) }} ({{
+                    data.schedulability.algorithm
+                }}, {{ data.schedulability.cpuCount }}
+                {{ data.schedulability.cpuCount === 1 ? 'CPU' : 'CPUs' }}) · O
+                teste é suficiente, não exato: ultrapassar o teto não prova que
+                haverá perda de prazo.
+            </p>
         </section>
     </section>
 </template>
@@ -263,6 +355,10 @@ h3 {
     font: var(--font-body-xs);
     color: var(--color-text-secondary);
     overflow-wrap: anywhere;
+}
+
+.system-inspector__detail--flush {
+    padding-left: 0;
 }
 
 .system-inspector__section {

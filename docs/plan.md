@@ -768,6 +768,31 @@ Requisito: REQ-10; integracao de todos os anteriores.
   exercitado. Checkouts Windows anteriores ao `.gitattributes` mantem CRLF
   ate um refresh unico dos arquivos (ou novo clone).
 
+### EB: Projeto B
+
+Requisitos: REQ-11, REQ-12, REQ-13 (e revisoes de REQ-03, REQ-05 a REQ-09);
+desenho em [2026-12-03-projeto-b-design.md](superpowers/specs/2026-12-03-projeto-b-design.md).
+Fase propria para diferenciar o Projeto B das entregas E1-E6 do Projeto A.
+Cada issue corresponde a uma camada da pilha de PRs (#150 a #159).
+
+- #162 Reconhecer os tipos de tarefa na carga (DEC-53; PR #150).
+- #163 Teste de escalonabilidade na carga (DEC-54; PR #151).
+- #164 Prioridade do servidor na politica (DEC-56; PR #152).
+- #165 Servidores BS, PS e DS no motor (DEC-55, DEC-56; PR #153).
+- #166 Recusas de edicao de servidores (DEC-56; PR #154).
+- #167 Servidor esporadico (DEC-57; PR #155).
+- #168 Teste e novos tipos na edicao (DEC-59; PR #156).
+- #169 Dialogos de tarefa (DEC-59; PR #157).
+- #170 Gantt e SVG com servidores (DEC-58; PR #158).
+- #171 Inspecao de servidores, fila e teste (DEC-58; PR #159).
+- #173 Incluir os modulos do Projeto B na entrega em 20 arquivos (depende de #142).
+- #174 Validar o Projeto B no app e no pacote antes da defesa.
+- #175 Decidir com o professor as questoes abertas do Projeto B.
+
+Relacionadas, de fases do Projeto A: #172 (E6, regressao do cenario de
+prazos do professor; PR #160), #176 (E5, legibilidade da CPU no Gantt) e
+#177 (E5, prazos no cenario que falhou na defesa A).
+
 ### Itens de documentacao
 
 Issues `[Docs]`, sem fase no Project.
@@ -796,6 +821,75 @@ Issues `[Docs]`, sem fase no Project.
   aplicaveis (sem mudanca de codigo).
 
 ## Trabalho atual
+
+- Demos de prazo perdido e de servidores sob o teste de escalonabilidade
+  (issue #190, PR #195, REQ-08, REQ-12, REQ-13; DEC-62 aceita): demos 13 a 17,
+  README dos cenarios com o que a interface mostra em 03 e 07 e aviso de servidor
+  recusado com a consequencia. Demos 01 a 11 mantidos. Verificacao: `npm test`,
+  `npm run lint` e `npm run typecheck` (ver resultado no PR); nao verificado: a
+  marca de perda no Gantt e os servidores na janela Electron.
+  Decidido pelo usuario: manter 03 e 07 e aceitar o novo texto do aviso.
+
+- Issue #201 (E3, REQ-05, REQ-11; DEC-66 aceita): ID editavel ao adicionar
+  tarefa na preparacao, com a sugestao gerada como valor inicial e ID repetido
+  recusado no campo. Verificacao: `npm test`, `npm run lint` e
+  `npm run typecheck`. Nao verificado: janela Electron real.
+
+- Issue 192 (E5, REQ-09, REQ-10) no PR #196: rotulo da raia do
+  Gantt e do SVG so com o ID, sem "Tarefa" (DEC-64, aceita, revisa DEC-48), texto de periodo da
+  aperiodica e da esporadica na lista ("sem periodo", "intervalo minimo N") e
+  lista da esquerda que nao esvazia ao iniciar (DEC-65, aceita).
+  Verificacao: `npm test`, `npm run lint` e `npm run typecheck`. Nao
+  verificado: janela Electron real.
+
+- Projeto B implementado e publicado como pilha de 10 PRs em rascunho, #150 a
+  #159 (2026-12-03; pilha em 2026-12-04; defesa B em 2026-12-07). Objetivo: B.1 a B.4 (tarefas aperiodica e esporadica, servidores
+  BS, PS, DS e SS, teste de escalonabilidade, Gantt e inspecao). Por fatia:
+    1. DEC-53 e DEC-54 (REQ-11 e REQ-12): `kind`/`serverKind`/`events`, periodo 0
+       aperiodica, esporadicas com instantes, prazo 0 como infinito, teste de
+       utilizacao na carga com a tarefa reprovada recusada e avisada, demo 11.
+    2. DEC-55 e DEC-56 (REQ-13): estado do servidor no TCB, fila compartilhada,
+       BS, PS e DS, `servedBy`, eventos de capacidade, progresso e consistencia.
+    3. DEC-57: SS (`replenishments`, `activeSince`, `activeConsumed`), figura 2.17.
+    4. DEC-58 (REQ-09, REQ-13): Gantt e SVG com linha do servidor (hachura),
+       borda tracejada nas requisicoes servidas, marcadores e legenda; inspecao
+       do tipo, do orcamento, de quem atende, fila compartilhada, U e teto.
+       Acabamento: intervalo ativo e reposicoes do SS na inspecao, status proprio
+       de servidor na lista, fila na ordem exportada pelo nucleo (`queueOrder`),
+       formularios lendo `kind` da projecao.
+    5. DEC-59 (REQ-05, REQ-11 a REQ-13): teste de escalonabilidade na edicao e
+       inclusao de aperiodica e esporadica, com recusa em portugues e sem
+       aplicacao parcial.
+       Verificacao executada: `npm test` 1727 passam e 1 ignorado (linha de base
+       1457 antes do Projeto B); `npm run lint` e `npm run typecheck` sem erros.
+       Cada PR da pilha passa sozinho em `npm test`, `npm run lint` e `npm run
+       typecheck`. A entrega em 20 arquivos (PR #142) ainda nao esta em `main`;
+       ao integra-la, o mapeamento de `scripts/build-submission.mjs` precisa
+       incluir os modulos novos `src/core/taskKind.ts`,
+       `src/core/schedulability.ts` e `src/core/servers.ts`. Figuras 2.14 a 2.17 conferidas tick a tick e o exemplo
+       do professor roda ate o fim. Nao verificado: a janela Electron
+       (`npm start` abre, mas a interacao nao foi possivel: o pedido de acesso ao
+       app nao foi respondido; Gantt, hachura, borda tracejada, inspecao e
+       exportacao SVG so por testes de componente e de modelo) e o pacote no
+       ambiente-alvo. Perguntas abertas com o professor: prioridade de aperiodica
+       sem servidor no RM e no EDF sem prazo; esporadica servida contada no teste
+       e DS/SS como C/P (`SPORADIC_COUNTS_WITH_SERVER` em `schedulability.ts`);
+       intervalo minimo violado como erro ou aviso (`parseSporadicEvents`); mutex e
+       E/S fora do escopo. Proximo passo: conferir a janela Electron com a demo 11,
+       aprovar DEC-53 a DEC-59 e abrir as issues no GitHub Project.
+    6. Correcao (REQ-09, REQ-13; DEC-58, acrescimo de 2026-12-06): o SVG de
+       simulacao concluida com servidor sai "final", nao "parcial"
+       (`isFinalSnapshot` ignora servidores). Demo 11 ate o fim: "(final)"; demo
+       11 no tick 20: "(parcial)"; demo 08 inalterado. Nao verificado: janela
+       Electron.
+
+- Executar tudo em simulacoes longas (issue 3 do rascunho; DEC-61 aceita,
+  revisa a DEC-51; REQ-04, REQ-10): ceder a janela por tempo decorrido (12 ms)
+  em vez de um passo por turno. Medido no aplicativo (Xvfb, Node 22): demo 01
+  68,7 s -> 2,2 a 2,7 s; demo 08 3,5 s -> 0,5 s; SVG exportado identico (sem o
+  "exportado em"). Verificacao: `npm test`, `npm run lint`, `npm run typecheck`
+  (ver PR). DEC-61 aceita pelo usuario em 2026-12-06. Aguardando: alvo de tempo
+  (proposta: demo 01 abaixo de 5 s; medido ~2,4 s) pelo usuario.
 
 - #147 implementada, aguardando revisao (2026-11-08): parar a simulacao quando
   so restarem tarefas suspensas (DEC-52). Objetivo: evitar que "Avancar tick"

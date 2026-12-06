@@ -130,6 +130,23 @@ describe('App', () => {
             ).toBeDefined();
         });
 
+        it('keeps the side list of tasks after the start, none of them selected (#192)', async () => {
+            const wrapper = mount(App);
+            await loadFile(wrapper);
+            const cards = () => wrapper.findAll('.task-panel__card');
+            const before = cards().map((card) => card.text());
+            expect(before.length).toBeGreaterThan(0);
+
+            await button(wrapper, 'Avançar tick').trigger('click');
+
+            expect(cards().map((card) => card.text())).toEqual(before);
+            expect(
+                cards().some(
+                    (card) => card.attributes('aria-pressed') === 'true',
+                ),
+            ).toBe(false);
+        });
+
         it('"Exportar SVG" is enabled once started and saves the whole history', async () => {
             const saveImageFile = vi
                 .fn()
@@ -435,19 +452,33 @@ describe('App preparation without a file (#36 part 2)', () => {
         expect(wrapper.text()).toContain('Estado do sistema');
     });
 
-    it('refuses period zero with the reason, keeps the form and changes nothing', async () => {
+    it('refuses a task that fails the schedulability test with the numbers, keeps the form and changes nothing', async () => {
+        const wrapper = mount(App);
+        await button(wrapper, 'Adicionar tarefa').trigger('click');
+
+        await field(wrapper, 'Duração').setValue('20');
+        await field(wrapper, 'Período').setValue('10');
+        await field(wrapper, 'Prazo relativo').setValue('10');
+        await button(wrapper, 'Aplicar').trigger('click');
+
+        expect(wrapper.get('[role="dialog"]').text()).toContain(
+            'teste de escalonabilidade',
+        );
+        expect(field(wrapper, 'Período').element.value).toBe('10');
+        await button(wrapper, 'Cancelar').trigger('click');
+        expect(wrapper.text()).toContain('Nenhuma tarefa configurada');
+    });
+
+    it('accepts period 0 with no deadline as an aperiodic task', async () => {
         const wrapper = mount(App);
         await button(wrapper, 'Adicionar tarefa').trigger('click');
 
         await field(wrapper, 'Período').setValue('0');
+        await field(wrapper, 'Prazo relativo').setValue('0');
         await button(wrapper, 'Aplicar').trigger('click');
 
-        expect(wrapper.get('[role="dialog"]').text()).toContain(
-            'Toda tarefa precisa de período maior que zero',
-        );
-        expect(field(wrapper, 'Período').element.value).toBe('0');
-        await button(wrapper, 'Cancelar').trigger('click');
-        expect(wrapper.text()).toContain('Nenhuma tarefa configurada');
+        expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+        expect(wrapper.text()).not.toContain('Nenhuma tarefa configurada');
     });
 
     it('shows the core reason for an invalid field and keeps what was typed', async () => {

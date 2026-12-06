@@ -7,13 +7,21 @@ import {
     buildGanttModel,
     LEGEND_MARKERS,
     MARKER_TEXT,
+    EXTRA_LEGEND_MARKERS,
     EXTRA_LEGEND_TEXT,
+    serverRunLabels,
+    serverRunTitle,
+    sliceLabels,
+    sliceTitle,
+    type ExtraLegendItem,
+    type MarkerKind,
 } from './ganttModel';
 import {
     BAR_HEIGHT,
     BAR_TOP,
     FORCED_STRIP,
     LABEL_WIDTH,
+    laneLabel,
     LANE_HEIGHT,
     laneHeight,
     MARKER,
@@ -43,24 +51,33 @@ const model = computed(() => buildGanttModel(props.snapshot));
 const unit = computed(() => TICK * props.scale);
 const canvasWidth = computed(() => model.value.ticks * unit.value);
 const x = (time: number): number => time * unit.value;
+// A bar shorter than its inset would get a negative width, which is an invalid
+// SVG attribute; it is drawn empty instead.
+const clampWidth = (width: number): number => Math.max(0, width);
 const gridStyle = computed(() => ({
     width: `${canvasWidth.value}px`,
     backgroundSize: `${unit.value}px 100%`,
 }));
 
 /** The longest label that fits the bar; the title carries the rest. */
-function barLabel(
-    cpuId: number,
-    jobIndex: number,
-    width: number,
-): string | null {
-    const full = `CPU ${cpuId} · #${jobIndex + 1}`;
-    const short = `CPU ${cpuId}`;
+function barLabel(candidates: readonly string[], width: number): string | null {
     return (
-        [full, short].find((text) => textWidth(text, 9) * 1.15 + 12 <= width) ??
+        candidates.find((text) => textWidth(text, 9) * 1.15 + 12 <= width) ??
         null
     );
 }
+
+// Each server draws its bar hatched in its own color; the pattern id follows
+// the order of the server lanes, as the exported SVG does.
+const serverLanes = computed(() =>
+    model.value.taskLanes.filter((lane) => lane.serverRuns.length > 0),
+);
+const hatchId = (laneId: string): string =>
+    `gantt-server-hatch-${serverLanes.value.findIndex((lane) => lane.id === laneId)}`;
+const isMarkerLegend = (
+    item: ExtraLegendItem,
+): item is ExtraLegendItem & MarkerKind =>
+    (EXTRA_LEGEND_MARKERS as readonly ExtraLegendItem[]).includes(item);
 </script>
 
 <template>
@@ -86,6 +103,23 @@ function barLabel(
                     patternTransform="rotate(45)"
                 >
                     <rect class="hatch__thin" width="1" height="6" />
+                </pattern>
+                <pattern
+                    v-for="(lane, index) in serverLanes"
+                    :id="`gantt-server-hatch-${index}`"
+                    :key="lane.id"
+                    width="6"
+                    height="6"
+                    patternUnits="userSpaceOnUse"
+                    patternTransform="rotate(-45)"
+                >
+                    <rect width="6" height="6" :fill="taskFill(lane.color)" />
+                    <rect
+                        width="2"
+                        height="6"
+                        :fill="textOn(lane.color)"
+                        fill-opacity="0.4"
+                    />
                 </pattern>
             </defs>
         </svg>
@@ -121,15 +155,15 @@ function barLabel(
                 >
                     <div
                         class="gantt-chart__label"
-                        :title="`Tarefa ${lane.id}`"
+                        :title="laneLabel(lane.id).full ?? undefined"
                     >
                         <span
                             class="gantt-chart__chip"
                             :style="{ background: taskFill(lane.color) }"
                         />
-                        <span class="gantt-chart__name"
-                            >Tarefa {{ lane.id }}</span
-                        >
+                        <span class="gantt-chart__name">{{
+                            laneLabel(lane.id).text
+                        }}</span>
                     </div>
                     <div class="gantt-chart__canvas" :style="gridStyle">
                         <svg
@@ -195,20 +229,29 @@ function barLabel(
                                     rx="4"
                                     :fill="taskFill(lane.color)"
                                 >
-                                    <title>
-                                        Execução: tarefa {{ lane.id }} #{{
-                                            slice.job.index + 1
-                                        }}
-                                        na CPU {{ slice.cpuId }}, [{{
-                                            slice.start
-                                        }}, {{ slice.end }})
-                                    </title>
+                                    <title>{{ sliceTitle(slice) }}</title>
                                 </rect>
+                                <!-- Served by a server: thick dashed border. -->
+                                <rect
+                                    v-if="slice.server !== null"
+                                    :data-served-by="slice.server"
+                                    class="gantt-chart__served"
+                                    :x="x(slice.start) + 2.5"
+                                    :y="BAR_TOP + 1.5"
+                                    :width="
+                                        clampWidth(
+                                            (slice.end - slice.start) * unit -
+                                                5,
+                                        )
+                                    "
+                                    :height="BAR_HEIGHT - 3"
+                                    rx="3"
+                                    :stroke="textOn(lane.color)"
+                                />
                                 <svg
                                     v-if="
                                         barLabel(
-                                            slice.cpuId,
-                                            slice.job.index,
+                                            sliceLabels(slice),
                                             (slice.end - slice.start) * unit -
                                                 2,
                                         ) !== null
@@ -228,10 +271,64 @@ function barLabel(
                                     >
                                         {{
                                             barLabel(
-                                                slice.cpuId,
-                                                slice.job.index,
+                                                sliceLabels(slice),
                                                 (slice.end - slice.start) *
                                                     unit -
+                                                    2,
+                                            )
+                                        }}
+                                    </text>
+                                </svg>
+                            </g>
+                            <!-- Server lane: time spent serving requests, hatched. -->
+                            <g
+                                v-for="run in lane.serverRuns"
+                                :key="`v${run.start}`"
+                                data-state="server-run"
+                            >
+                                <rect
+                                    :x="x(run.start) + 1"
+                                    :y="BAR_TOP"
+                                    :width="
+                                        clampWidth(
+                                            (run.end - run.start) * unit - 2,
+                                        )
+                                    "
+                                    :height="BAR_HEIGHT"
+                                    rx="4"
+                                    :fill="`url(#${hatchId(lane.id)})`"
+                                    :stroke="taskFill(lane.color)"
+                                >
+                                    <title>
+                                        {{ serverRunTitle(lane.id, run) }}
+                                    </title>
+                                </rect>
+                                <svg
+                                    v-if="
+                                        barLabel(
+                                            serverRunLabels(run),
+                                            (run.end - run.start) * unit - 2,
+                                        ) !== null
+                                    "
+                                    :x="x(run.start) + 1"
+                                    :y="BAR_TOP"
+                                    :width="
+                                        clampWidth(
+                                            (run.end - run.start) * unit - 2,
+                                        )
+                                    "
+                                    :height="BAR_HEIGHT"
+                                >
+                                    <text
+                                        class="gantt-chart__bar-text"
+                                        x="6"
+                                        y="18"
+                                        :fill="textOn(lane.color)"
+                                    >
+                                        {{
+                                            barLabel(
+                                                serverRunLabels(run),
+                                                (run.end - run.start) * unit -
                                                     2,
                                             )
                                         }}
@@ -391,12 +488,12 @@ function barLabel(
             <li><span class="swatch swatch--current" />Instante atual</li>
             <li v-for="item in model.extraLegend" :key="item">
                 <svg
-                    v-if="item === 'task-terminated'"
+                    v-if="isMarkerLegend(item)"
                     width="12"
                     height="12"
                     aria-hidden="true"
                 >
-                    <GanttMarkerGlyph kind="task-terminated" />
+                    <GanttMarkerGlyph :kind="item" />
                 </svg>
                 <span v-else :class="['swatch', `swatch--${item}`]" />
                 {{ EXTRA_LEGEND_TEXT[item] }}
@@ -525,6 +622,12 @@ function barLabel(
     fill: var(--color-status-warning);
 }
 
+.gantt-chart__served {
+    fill: none;
+    stroke-width: 2.5;
+    stroke-dasharray: 5 3;
+}
+
 .gantt-chart__absent {
     fill: url(#gantt-absent-hatch);
     stroke: var(--color-border-default);
@@ -623,6 +726,20 @@ function barLabel(
 .swatch--forced {
     border-bottom: 3px solid var(--color-status-warning);
     background: var(--color-bg-track);
+}
+
+.swatch--server-run {
+    border: 1px solid var(--color-accent-default);
+    background: repeating-linear-gradient(
+        -45deg,
+        var(--color-accent-default) 0 2px,
+        var(--color-bg-track) 2px 4px
+    );
+}
+
+.swatch--served {
+    border: 2px dashed var(--color-bg-track);
+    background: var(--color-accent-default);
 }
 
 .swatch--cpu-absent {

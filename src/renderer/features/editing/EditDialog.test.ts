@@ -160,6 +160,28 @@ describe('EditDialog', () => {
         ).toBe('15');
     });
 
+    it('shows a conditional field only while its condition holds for the typed values', async () => {
+        const wrapper = mountDialog({
+            fields: [
+                ...fields,
+                {
+                    key: 'rawEvents',
+                    label: 'Instantes de chegada',
+                    visibleWhen: (values: Record<string, string>) =>
+                        Number(values.period) < 0,
+                },
+            ],
+            initial: { ...initial, rawEvents: '' },
+        });
+        expect(wrapper.text()).not.toContain('Instantes de chegada');
+
+        await wrapper.get('input[type="text"]:not([disabled])').setValue('-4');
+        expect(wrapper.text()).toContain('Instantes de chegada');
+
+        await wrapper.get('input[type="text"]:not([disabled])').setValue('4');
+        expect(wrapper.text()).not.toContain('Instantes de chegada');
+    });
+
     it('offers a danger action only when asked', async () => {
         const without = mountDialog();
         expect(without.text()).not.toContain('Remover tarefa');

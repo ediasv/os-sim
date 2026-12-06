@@ -101,4 +101,41 @@ export const MARKER_SHAPES: Readonly<Record<MarkerKind, readonly ShapePart[]>> =
                 strokeWidth: 2,
             },
         ],
+        // Server markers (B.4): a plus for the budget coming back, an empty
+        // "battery" for the budget gone, and the same with a slash when it
+        // was given up. None reuses a task or CPU shape.
+        'capacity-replenished': [
+            {
+                tag: 'path',
+                attrs: { d: 'M6 1V11M1 6H11' },
+                paint: 'accent',
+                mode: 'line',
+                strokeWidth: 2.5,
+            },
+        ],
+        'capacity-exhausted': [
+            {
+                tag: 'rect',
+                attrs: { x: 1, y: 3, width: 10, height: 6, rx: 1 },
+                paint: 'warning',
+                mode: 'outline',
+                strokeWidth: 2,
+            },
+        ],
+        'capacity-discarded': [
+            {
+                tag: 'rect',
+                attrs: { x: 1, y: 3, width: 10, height: 6, rx: 1 },
+                paint: 'warning',
+                mode: 'outline',
+                strokeWidth: 2,
+            },
+            {
+                tag: 'path',
+                attrs: { d: 'M3 11L9 1' },
+                paint: 'warning',
+                mode: 'line',
+                strokeWidth: 2,
+            },
+        ],
     };

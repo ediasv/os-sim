@@ -111,14 +111,14 @@ describe('loadConfig', () => {
             'O campo duracao deve ser um número inteiro maior ou igual a 1; valor recebido: 0.',
         ],
         [
-            'a negative period',
-            'RM;5;1\n1;FFFFFF;0;1;-2;1',
-            { line: 2, field: 'periodo', value: '-2' },
-            'O campo periodo deve ser um número inteiro maior ou igual a 0; valor recebido: -2.',
+            'a fractional period',
+            'RM;5;1\n1;FFFFFF;0;1;2.5;1',
+            { line: 2, field: 'periodo', value: '2.5' },
+            'O campo periodo deve ser um número inteiro; valor recebido: 2.5.',
         ],
         [
-            'a deadline below 1',
-            'RM;5;1\n1;FFFFFF;0;1;0;0',
+            'a deadline below 1 on a periodic task',
+            'RM;5;1\n1;FFFFFF;0;1;5;0',
             { line: 2, field: 'prazo', value: '0' },
             'O campo prazo deve ser um número inteiro maior ou igual a 1; valor recebido: 0.',
         ],
@@ -150,9 +150,9 @@ describe('loadConfig', () => {
             'ingresso + 9 × periodo + prazo',
         ],
         [
-            'a default-period',
+            'an aperiodic',
             'RM;5;1\n1;FFFFFF;9007199254740990;1;0;5',
-            'ingresso + 9 × periodo + prazo',
+            'ingresso + prazo',
         ],
     ])(
         'shows no single received value for %s last deadline beyond the exact range',
@@ -191,7 +191,7 @@ describe('loadConfig', () => {
                 '',
                 '1;FFFFFF;0;0;0;1',
                 '2;FFFFFF;-1;1;0;1',
-                '1;000000;0;1;0;0',
+                '1;000000;0;1;5;0',
             ].join('\n'),
         );
 
@@ -337,7 +337,7 @@ describe('loadConfig', () => {
         expect(empty.ok && zero.ok).toBe(true);
         if (!empty.ok || !zero.ok) return;
         expect(empty.config).toEqual(zero.config);
-        expect(empty.config.tasks[0].period).toBe(15);
+        expect(empty.config.tasks[0].period).toBe(0);
     });
 
     it('keeps a long event list exactly as written', () => {
@@ -396,8 +396,9 @@ describe('loadConfig: integer rule in every numeric field (DEC-10)', () => {
         qtde_cpus: 1,
         ingresso: 0,
         duracao: 1,
-        periodo: 0,
-        prazo: 1,
+        periodo: null,
+        // The templates below use an aperiodic task, where 0 means no deadline.
+        prazo: 0,
     } as const;
     const fields = Object.keys(at) as (keyof typeof at)[];
     const lineOf = (field: keyof typeof at) =>
@@ -414,7 +415,7 @@ describe('loadConfig: integer rule in every numeric field (DEC-10)', () => {
         expect(where(issues[0])).toEqual({ line, field, value });
         expect(issues[0].origin).toBe('core');
         expect(issues[0].message).toBe(
-            `Linha ${line}, campo ${field}: O campo ${field} deve ser um número inteiro maior ou igual a ${minimum[field]}; valor recebido: ${shown}.`,
+            `Linha ${line}, campo ${field}: O campo ${field} deve ser um número inteiro${minimum[field] === null ? '' : ` maior ou igual a ${minimum[field]}`}; valor recebido: ${shown}.`,
         );
     }
 
@@ -459,7 +460,7 @@ describe('loadConfig: many tasks', () => {
         const rows = Array.from(
             { length: count },
             (_, i) =>
-                `${i + 1};${(i + 1).toString(16).padStart(6, '0')};${i % 7};1;${10 + i};${10 + i}`,
+                `${i + 1};${(i + 1).toString(16).padStart(6, '0')};${i % 7};1;${1000 + i};${1000 + i}`,
         );
         const result = loadConfig(['RM;1;4', ...rows].join('\n'));
 
@@ -476,41 +477,22 @@ describe('loadConfig: many tasks', () => {
     });
 });
 
-describe('default period (DEC-29)', () => {
+describe('period 0 is aperiodic (DEC-53)', () => {
     function loaded(text: string) {
         const result = loadConfig(text);
         if (!result.ok) throw new Error('expected a valid file');
         return result;
     }
 
-    it('loads a missing and a zero period as the default period, with one warning each', () => {
+    it('keeps a missing or zero period as 0, aperiodic, with no warning', () => {
         const result = loaded('RM;5;1\n1;F0E0D0;0;5;;10\n\n2;0A0B0C;0;2;0;8');
 
-        expect(result.config.tasks.map((task) => task.period)).toEqual([
-            15, 15,
+        expect(result.config.tasks.map((task) => task.period)).toEqual([0, 0]);
+        expect(result.config.tasks.map((task) => task.kind)).toEqual([
+            'aperiodic',
+            'aperiodic',
         ]);
-        expect(result.warnings).toEqual([
-            {
-                line: 2,
-                field: 'periodo',
-                value: null,
-                valueKind: 'missing',
-                origin: 'default-period',
-                taskId: '1',
-                message:
-                    'Linha 2, campo periodo: toda tarefa precisa de período maior que zero; a tarefa 1 usará o período padrão de 15 ticks.',
-            },
-            {
-                line: 4,
-                field: 'periodo',
-                value: '0',
-                valueKind: 'received',
-                origin: 'default-period',
-                taskId: '2',
-                message:
-                    'Linha 4, campo periodo (valor 0): toda tarefa precisa de período maior que zero; a tarefa 2 usará o período padrão de 15 ticks.',
-            },
-        ]);
+        expect(result.warnings).toEqual([]);
     });
 
     it('returns no warnings when every period is positive', () => {
@@ -520,72 +502,291 @@ describe('default period (DEC-29)', () => {
         expect(result.config.tasks[0].period).toBe(10);
     });
 
-    it('simulates a converted task as a task of period 15', () => {
-        const jobsOf = (text: string) => {
-            const sim = createSimulator(loaded(text).config);
-            sim.runAll();
-            return sim.getLatestSnapshot().tasks[0].jobs;
-        };
-        const converted = jobsOf('RM;5;1\n1;F0E0D0;0;2;0;3');
+    it('simulates an aperiodic task as a single job at its arrival', () => {
+        const sim = createSimulator(loaded('RM;5;1\n1;F0E0D0;3;2;0;4').config);
+        sim.runAll();
+        const jobs = sim.getLatestSnapshot().tasks[0].jobs;
 
-        expect(converted).toEqual(jobsOf('RM;5;1\n1;F0E0D0;0;2;15;3'));
-        expect(converted.map((job) => job.activation)).toEqual(
-            Array.from({ length: 10 }, (_, i) => i * 15),
-        );
+        expect(jobs.map((job) => job.activation)).toEqual([3]);
     });
 
-    it('still reports another invalid field of a converted task, without warnings', () => {
-        const result = loadConfig('RM;5;1\n1;F0E0D0;0;0;0;10');
-
-        expect(result.ok).toBe(false);
-        expect(result).toHaveProperty('warnings');
-        if (!result.ok) {
-            expect(result.warnings[0]).toMatchObject({
-                value: '0',
-                valueKind: 'received',
-                origin: 'default-period',
-            });
-        }
+    it('reports another invalid field of an aperiodic task alone', () => {
         expect(issuesOf('RM;5;1\n1;F0E0D0;0;0;0;10').map(where)).toEqual([
             { line: 2, field: 'duracao', value: '0' },
         ]);
     });
 
-    it('validates the derived deadline with the default period', () => {
+    it('validates the last deadline of an aperiodic task from its arrival', () => {
         const arrival = Number.MAX_SAFE_INTEGER - 100;
-        const unconverted = {
-            algorithm: 'RM',
-            quantum: 5,
-            cpuCount: 1,
-            tasks: [
-                {
-                    id: '1',
-                    color: 'F0E0D0',
-                    arrival,
-                    duration: 1,
-                    period: 0,
-                    deadline: 10,
-                    rawEvents: '',
-                },
-            ],
-        };
-        // Control: with period 0 the same task fits the integer limit.
-        expect(validateConfig(unconverted).ok).toBe(true);
 
-        const issues = issuesOf(`RM;5;1\n1;F0E0D0;${arrival};1;0;10`);
-
-        expect(issues.map(where)).toEqual([
-            { line: 2, field: 'prazo', value: null },
-        ]);
-        expect(issues[0].message).toContain('ingresso + 9 × periodo + prazo');
+        expect(loadConfig(`RM;5;1\n1;F0E0D0;${arrival};1;0;10`).ok).toBe(true);
+        expect(
+            issuesOf(`RM;5;1\n1;F0E0D0;${arrival};1;0;1000`).map(where),
+        ).toEqual([{ line: 2, field: 'prazo', value: null }]);
     });
 
-    it.each(['-0', '+0', '0.0'])('converts a period written as %s', (text) => {
-        const result = loaded(`RM;5;1\n1;F0E0D0;0;5;${text};10`);
+    it.each(['-0', '+0', '0.0'])(
+        'reads a period written as %s as 0',
+        (text) => {
+            const result = loaded(`RM;5;1\n1;F0E0D0;0;5;${text};10`);
 
-        expect(result.config.tasks[0].period).toBe(15);
+            expect(result.config.tasks[0].period).toBe(0);
+            expect(result.warnings).toEqual([]);
+        },
+    );
+});
+
+describe('BS servers (DEC-53)', () => {
+    it('warns once per ignored field and keeps the task', () => {
+        const result = loadConfig(
+            'RM;5;1\n1;F0E0D0;0;2;10;10\nbs1;0A0B0C;0;3;7;7',
+        );
+        if (!result.ok) throw new Error('expected a valid file');
+
+        expect(result.config.tasks.map((t) => t.id)).toEqual(['1', 'bs1']);
+        expect(result.warnings).toEqual([
+            {
+                line: 3,
+                field: 'duracao',
+                value: '3',
+                valueKind: 'received',
+                origin: 'bs-ignored-field',
+                taskId: 'bs1',
+                message:
+                    'Linha 3, campo duracao (valor 3): o servidor bs1 é do tipo BS, que não tem capacidade nem período próprios; o campo é ignorado.',
+            },
+            {
+                line: 3,
+                field: 'periodo',
+                value: '7',
+                valueKind: 'received',
+                origin: 'bs-ignored-field',
+                taskId: 'bs1',
+                message:
+                    'Linha 3, campo periodo (valor 7): o servidor bs1 é do tipo BS, que não tem capacidade nem período próprios; o campo é ignorado.',
+            },
+        ]);
+    });
+
+    it('still validates the ignored fields', () => {
+        expect(issuesOf('RM;5;1\nBS1;F0E0D0;0;0;7;7').map(where)).toEqual([
+            { line: 2, field: 'duracao', value: '0' },
+        ]);
+    });
+
+    it('warns nothing for PS, DS and SS', () => {
+        const result = loadConfig('RM;5;1\nPS1;F0E0D0;0;2;10;10');
+        expect(result.ok && result.warnings).toEqual([]);
+    });
+
+    it('refuses a server with a period below 1 as an error on the period', () => {
+        expect(issuesOf('RM;5;1\nSS1;F0E0D0;0;2;0;10').map(where)).toEqual([
+            { line: 2, field: 'periodo', value: '0' },
+        ]);
+    });
+});
+
+describe('sporadic tasks in a file (DEC-53)', () => {
+    it('loads the instants and sets maxJobs to their count', () => {
+        const result = loadConfig('RM;5;1\nesp;F0E0D0;4;1;-3;2;0,3,10');
+        if (!result.ok) throw new Error('expected a valid file');
+
+        expect(result.config.tasks[0]).toMatchObject({
+            kind: 'sporadic',
+            events: [0, 3, 10],
+            rawEvents: '0,3,10',
+        });
+    });
+
+    it.each([
+        ['an empty list', 'esp;F0E0D0;0;1;-3;2;', null, 'não pode ser vazia'],
+        ['a negative instant', 'esp;F0E0D0;0;1;-3;2;-1,5', '-1,5', 'negativo'],
+        ['an invalid value', 'esp;F0E0D0;0;1;-3;2;1,a', '1,a', '"a" não é'],
+        [
+            'an unordered list',
+            'esp;F0E0D0;0;1;-3;2;9,4',
+            '9,4',
+            'estritamente crescentes',
+        ],
+        [
+            'instants closer than the period',
+            'esp;F0E0D0;0;1;-3;2;0,2',
+            '0,2',
+            'intervalo mínimo 3',
+        ],
+    ])(
+        'refuses %s with line, field, value and reason',
+        (_n, task, value, reason) => {
+            const issues = issuesOf(`RM;5;1\n${task}`);
+
+            expect(issues).toHaveLength(1);
+            expect(where(issues[0])).toEqual({
+                line: 2,
+                field: 'lista_eventos',
+                value,
+            });
+            expect(issues[0].origin).toBe('core');
+            expect(issues[0].message).toContain(reason);
+        },
+    );
+
+    it('refuses more than 100 instants', () => {
+        const list = Array.from({ length: 101 }, (_, i) => i * 3).join(',');
+        const issues = issuesOf(`RM;5;1\nesp;F0E0D0;0;1;-3;2;${list}`);
+        expect(issues[0].message).toContain('101 instantes');
+    });
+});
+
+describe('schedulability test on load (DEC-54)', () => {
+    function loaded(text: string) {
+        const result = loadConfig(text);
+        if (!result.ok) throw new Error('expected a valid file');
+        return result;
+    }
+
+    it('accepts a set under the ceiling with no warning', () => {
+        const result = loaded('RM;5;1\n1;000001;0;1;4;4\n2;000002;0;1;4;4');
+        expect(result.config.tasks).toHaveLength(2);
+        expect(result.warnings).toEqual([]);
+    });
+
+    it('refuses the task that would pass the ceiling and keeps the others', () => {
+        const result = loaded(
+            [
+                'RM;5;1',
+                '1;000001;0;3;4;4',
+                '2;000002;0;1;4;4',
+                '3;000003;0;1;100;100',
+            ].join('\n'),
+        );
+
+        // U = 0.75 with task 1; task 2 would reach 1.0 (> 0.828); task 3 adds 0.01.
+        expect(result.config.tasks.map((t) => t.id)).toEqual(['1', '3']);
+        expect(result.lines).toEqual({ header: 1, tasks: [2, 4] });
+        expect(result.warnings).toEqual([
+            {
+                line: 3,
+                field: 'tarefa',
+                value: null,
+                valueKind: 'combined',
+                origin: 'schedulability',
+                taskId: '2',
+                message:
+                    'Linha 3, campo tarefa: a tarefa 2 foi recusada no teste de escalonabilidade: utilização antes 0,750; com a tarefa 1,000; teto 0,828 (RM, 1 CPU). O teste é suficiente, não exato.',
+            },
+        ]);
+    });
+
+    it('warns that requests compete directly when a server is refused (figure 2.15 input under RM)', () => {
+        const result = loaded(
+            [
+                'RM;100;1',
+                'A;0000FF;0;8;20;20',
+                'B;00AA00;0;16;40;40',
+                'PS1;888888;0;2;10;10',
+                'C;FF0000;10;2;0;0',
+            ].join('\n'),
+        );
+
+        expect(result.config.tasks.map((t) => t.id)).toEqual(['A', 'B', 'C']);
         expect(result.warnings).toHaveLength(1);
-        expect(result.warnings[0].value).toBe(text);
-        expect(result.warnings[0].message).toContain(`(valor ${text})`);
+        expect(result.warnings[0].taskId).toBe('PS1');
+        expect(result.warnings[0].message).toBe(
+            'Linha 4, campo tarefa: a tarefa PS1 foi recusada no teste de escalonabilidade: utilização antes 0,800; com a tarefa 1,000; teto 0,780 (RM, 1 CPU). O teste é suficiente, não exato. Sem o servidor, as tarefas aperiódicas e esporádicas passam a concorrer direto com as periódicas.',
+        );
+    });
+
+    it('does not add the consequence to a refused periodic task', () => {
+        const result = loaded('RM;5;1\n1;000001;0;3;4;4\n2;000002;0;1;4;4');
+        expect(result.warnings[0].message).not.toContain('concorrer direto');
+    });
+
+    it('uses the EDF ceiling of m per CPU', () => {
+        const text = (algorithm: string, cpus: number) =>
+            `${algorithm};5;${cpus}\n1;000001;0;3;4;4\n2;000002;0;3;4;4\n3;000003;0;3;4;4`;
+        expect(loaded(text('EDF', 2)).config.tasks).toHaveLength(2);
+        expect(loaded(text('EDF', 3)).config.tasks).toHaveLength(3);
+    });
+
+    it('does not weigh aperiodic tasks', () => {
+        const result = loaded(
+            'RM;5;1\n1;000001;0;3;4;4\n2;000002;0;50;0;1\n3;000003;0;40;0;0',
+        );
+        expect(result.config.tasks).toHaveLength(3);
+        expect(result.warnings).toEqual([]);
+    });
+
+    it('refuses a sporadic task when no server covers it, and accepts it with a server', () => {
+        const sporadic = 'esp;000002;0;5;-10;10;0,10';
+        const without = loaded(`EDF;5;1\n1;000001;0;7;10;10\n${sporadic}`);
+        expect(without.config.tasks.map((t) => t.id)).toEqual(['1']);
+        expect(without.warnings[0].origin).toBe('schedulability');
+
+        const withServer = loaded(
+            `EDF;5;1\n1;000001;0;7;10;10\nSS1;000003;0;1;10;10\n${sporadic}`,
+        );
+        expect(withServer.config.tasks.map((t) => t.id)).toEqual([
+            '1',
+            'SS1',
+            'esp',
+        ]);
+    });
+
+    it('counts a server anywhere in the file, even listed after the sporadic task', () => {
+        // Without the server this sporadic task (U 0,7 + 0,7) would be refused.
+        const result = loaded(
+            'EDF;5;1\n1;000001;0;7;10;10\nesp;000002;0;7;-10;10;0,10\nSS1;000003;0;1;10;10',
+        );
+        expect(result.config.tasks.map((t) => t.id)).toEqual([
+            '1',
+            'esp',
+            'SS1',
+        ]);
+        expect(result.warnings).toEqual([]);
+    });
+
+    it('does not exempt a sporadic task for a server that the test refuses', () => {
+        // PS1 (U 0,9 with P1) is refused, so S1 must be counted: 0,5 + 0,4 > 0,828.
+        const result = loaded(
+            'RM;5;1\n1;000001;0;5;10;10\nS1;000003;0;4;-10;10;0,20\nPS1;000002;0;4;10;10',
+        );
+        expect(result.config.tasks.map((t) => t.id)).toEqual(['1']);
+        expect(result.warnings.map((w) => w.taskId)).toEqual(['S1', 'PS1']);
+    });
+
+    it.each([
+        [
+            'before',
+            'RM;5;1\n1;000001;0;5;10;10\nPS1;000002;0;4;10;10\nS1;000003;0;4;-10;10;0,20',
+        ],
+        [
+            'after',
+            'RM;5;1\n1;000001;0;5;10;10\nS1;000003;0;4;-10;10;0,20\nPS1;000002;0;4;10;10',
+        ],
+    ])(
+        'gives the same verdict to a sporadic task with the server listed %s it',
+        (_position, text) => {
+            const result = loaded(text);
+            expect(result.config.tasks.map((t) => t.id)).toEqual(['1']);
+            expect(result.warnings.map((w) => w.taskId)).toEqual(
+                expect.arrayContaining(['S1', 'PS1']),
+            );
+        },
+    );
+
+    it('ends with a valid verdict when the optimistic pass exempts a sporadic without a server', () => {
+        // Pass with the exemption: S1 and 1 are accepted, SS1 is refused, so no
+        // server is in the set. Counting S1 (0,35) then refuses 1 and accepts SS1.
+        const result = loaded(
+            'RM;20;1\nS1;000003;0;7;-20;20;0,20\n1;000001;0;10;20;20\nSS1;000002;0;8;20;20',
+        );
+        expect(result.config.tasks.map((t) => t.id)).toEqual(['S1', 'SS1']);
+        expect(result.warnings.map((w) => w.taskId)).toEqual(['1']);
+    });
+
+    it('does not reload a refused task into the line map', () => {
+        const result = loaded('EDF;5;1\n1;000001;0;3;2;2\n2;000002;0;1;4;4');
+        expect(result.config.tasks.map((t) => t.id)).toEqual(['2']);
+        expect(result.lines.tasks).toEqual([3]);
     });
 });

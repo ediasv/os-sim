@@ -17,6 +17,7 @@ import type {
     SystemConfig,
     TaskDefinition,
 } from './domain';
+import { withDerivedShape } from './taskKind';
 
 const ref = (taskId: string, index: number): JobRef => ({ taskId, index });
 
@@ -34,7 +35,7 @@ function periodic(
         deadline?: number;
     },
 ): TaskDefinition {
-    return {
+    return withDerivedShape({
         id,
         color: Number(id).toString(16).toUpperCase().padStart(6, '0'),
         arrival: fields.arrival ?? 0,
@@ -42,7 +43,7 @@ function periodic(
         period: fields.period,
         deadline: fields.deadline ?? fields.period,
         rawEvents: '',
-    };
+    });
 }
 
 /** Aperiodic task (period zero, DEC-09): a single job at `arrival`. */
@@ -190,17 +191,17 @@ describe('Figure 2.5 (#21)', () => {
         );
 
         expect(s.executions).toEqual([
-            { cpuId: 1, job: ref('1', 0), start: 0, end: 20 },
-            { cpuId: 1, job: ref('2', 0), start: 20, end: 60 },
-            { cpuId: 1, job: ref('3', 0), start: 60, end: 100 },
-            { cpuId: 1, job: ref('1', 1), start: 100, end: 120 },
-            { cpuId: 1, job: ref('3', 0), start: 120, end: 150 },
-            { cpuId: 1, job: ref('2', 1), start: 150, end: 190 },
-            { cpuId: 1, job: ref('3', 0), start: 190, end: 200 },
-            { cpuId: 1, job: ref('1', 2), start: 200, end: 220 },
-            { cpuId: 1, job: ref('3', 0), start: 220, end: 240 },
-            { cpuId: 1, job: ref('1', 3), start: 300, end: 320 },
-            { cpuId: 1, job: ref('2', 2), start: 320, end: 360 },
+            { cpuId: 1, job: ref('1', 0), start: 0, end: 20, server: null },
+            { cpuId: 1, job: ref('2', 0), start: 20, end: 60, server: null },
+            { cpuId: 1, job: ref('3', 0), start: 60, end: 100, server: null },
+            { cpuId: 1, job: ref('1', 1), start: 100, end: 120, server: null },
+            { cpuId: 1, job: ref('3', 0), start: 120, end: 150, server: null },
+            { cpuId: 1, job: ref('2', 1), start: 150, end: 190, server: null },
+            { cpuId: 1, job: ref('3', 0), start: 190, end: 200, server: null },
+            { cpuId: 1, job: ref('1', 2), start: 200, end: 220, server: null },
+            { cpuId: 1, job: ref('3', 0), start: 220, end: 240, server: null },
+            { cpuId: 1, job: ref('1', 3), start: 300, end: 320, server: null },
+            { cpuId: 1, job: ref('2', 2), start: 320, end: 360, server: null },
         ]);
         expect(s.events).toEqual([
             act(0, '1', 0),
@@ -248,11 +249,11 @@ describe('Figure 2.6 (#21)', () => {
 
         // At t=40, B0's deadline (50) beats A2's (60), so B0 keeps the CPU.
         expect(s.executions).toEqual([
-            { cpuId: 1, job: ref('1', 0), start: 0, end: 10 },
-            { cpuId: 1, job: ref('2', 0), start: 10, end: 20 },
-            { cpuId: 1, job: ref('1', 1), start: 20, end: 30 },
-            { cpuId: 1, job: ref('2', 0), start: 30, end: 45 },
-            { cpuId: 1, job: ref('1', 2), start: 45, end: 55 },
+            { cpuId: 1, job: ref('1', 0), start: 0, end: 10, server: null },
+            { cpuId: 1, job: ref('2', 0), start: 10, end: 20, server: null },
+            { cpuId: 1, job: ref('1', 1), start: 20, end: 30, server: null },
+            { cpuId: 1, job: ref('2', 0), start: 30, end: 45, server: null },
+            { cpuId: 1, job: ref('1', 2), start: 45, end: 55, server: null },
         ]);
         expect(s.events).toEqual([
             act(0, '1', 0),
@@ -276,12 +277,12 @@ describe('Figure 2.6 (#21)', () => {
         // DEC-09 runs a late job to completion, as the B [50, 55) drawn in
         // the figure; the miss precedes the activation at t=50 (DEC-22).
         expect(s.executions).toEqual([
-            { cpuId: 1, job: ref('1', 0), start: 0, end: 10 },
-            { cpuId: 1, job: ref('2', 0), start: 10, end: 20 },
-            { cpuId: 1, job: ref('1', 1), start: 20, end: 30 },
-            { cpuId: 1, job: ref('2', 0), start: 30, end: 40 },
-            { cpuId: 1, job: ref('1', 2), start: 40, end: 50 },
-            { cpuId: 1, job: ref('2', 0), start: 50, end: 55 },
+            { cpuId: 1, job: ref('1', 0), start: 0, end: 10, server: null },
+            { cpuId: 1, job: ref('2', 0), start: 10, end: 20, server: null },
+            { cpuId: 1, job: ref('1', 1), start: 20, end: 30, server: null },
+            { cpuId: 1, job: ref('2', 0), start: 30, end: 40, server: null },
+            { cpuId: 1, job: ref('1', 2), start: 40, end: 50, server: null },
+            { cpuId: 1, job: ref('2', 0), start: 50, end: 55, server: null },
         ]);
         expect(s.events).toEqual([
             act(0, '1', 0),
@@ -404,8 +405,8 @@ describe('DEC-18 example (#21)', () => {
         );
 
         expect(s.executions).toEqual([
-            { cpuId: 1, job: J, start: 0, end: 4 },
-            { cpuId: 1, job: K, start: 4, end: 6 },
+            { cpuId: 1, job: J, start: 0, end: 4, server: null },
+            { cpuId: 1, job: K, start: 4, end: 6, server: null },
         ]);
         expect(s.events).toEqual([
             act(0, '1', 0),
@@ -476,9 +477,9 @@ describe.each(['RM', 'EDF'] as const)('Ties under %s (#21)', (algorithm) => {
         // The selection receives the winners in draw order, and free CPUs are
         // filled in selection order (DEC-27, DEC-07).
         expect(s.executions).toEqual([
-            { cpuId: 1, job: first, start: 0, end: 2 },
-            { cpuId: 2, job: second, start: 0, end: 2 },
-            { cpuId: 1, job: loser, start: 2, end: 4 },
+            { cpuId: 1, job: first, start: 0, end: 2, server: null },
+            { cpuId: 2, job: second, start: 0, end: 2, server: null },
+            { cpuId: 1, job: loser, start: 2, end: 4, server: null },
         ]);
         // Tie-breaks come after the activations and before the per-CPU
         // events, in draw order (DEC-22, DEC-27).
@@ -516,9 +517,9 @@ describe.each(['RM', 'EDF'] as const)('Ties under %s (#21)', (algorithm) => {
         );
 
         expect(s.executions).toEqual([
-            { cpuId: 1, job: ref('3', 0), start: 0, end: 4 },
-            { cpuId: 1, job: ref('2', 0), start: 4, end: 6 },
-            { cpuId: 1, job: ref('1', 0), start: 6, end: 8 },
+            { cpuId: 1, job: ref('3', 0), start: 0, end: 4, server: null },
+            { cpuId: 1, job: ref('2', 0), start: 4, end: 6, server: null },
+            { cpuId: 1, job: ref('1', 0), start: 6, end: 8, server: null },
         ]);
         expect(eventsOf(s, 'tie-break')).toEqual([]);
     });
@@ -539,8 +540,8 @@ describe.each(['RM', 'EDF'] as const)('Ties under %s (#21)', (algorithm) => {
         );
 
         expect(s.executions).toEqual([
-            { cpuId: 1, job: ref('2', 0), start: 0, end: 2 },
-            { cpuId: 1, job: ref('1', 0), start: 2, end: 6 },
+            { cpuId: 1, job: ref('2', 0), start: 0, end: 2, server: null },
+            { cpuId: 1, job: ref('1', 0), start: 2, end: 6, server: null },
         ]);
         expect(eventsOf(s, 'tie-break')).toEqual([]);
     });
@@ -566,8 +567,8 @@ describe('RM tie by deadline (#21, DEC-16)', () => {
         );
 
         expect(s.executions).toEqual([
-            { cpuId: 1, job: ref('2', 0), start: 0, end: 2 },
-            { cpuId: 1, job: ref('1', 0), start: 2, end: 4 },
+            { cpuId: 1, job: ref('2', 0), start: 0, end: 2, server: null },
+            { cpuId: 1, job: ref('1', 0), start: 2, end: 4, server: null },
         ]);
         expect(eventsOf(s, 'tie-break')).toEqual([]);
     });
@@ -596,8 +597,8 @@ describe('RM priority of an aperiodic task (#21, DEC-17)', () => {
         );
 
         expect(s.executions).toEqual([
-            { cpuId: 1, job: ref('2', 0), start: 0, end: 3 },
-            { cpuId: 1, job: ref('1', 0), start: 3, end: 5 },
+            { cpuId: 1, job: ref('2', 0), start: 0, end: 3, server: null },
+            { cpuId: 1, job: ref('1', 0), start: 3, end: 5, server: null },
         ]);
         expect(s.events).toEqual([
             act(0, '1', 0),
@@ -639,12 +640,24 @@ describe.each(['RM', 'EDF'] as const)(
             // on CPU 1, the free CPU with the lowest ID (DEC-07; no migration
             // cost, DEC-04).
             expect(run().executions).toEqual([
-                { cpuId: 1, job: ref('1', 0), start: 0, end: 4 },
-                { cpuId: 2, job: ref('2', 0), start: 0, end: 2 },
-                { cpuId: 2, job: ref('3', 0), start: 2, end: 4 },
-                { cpuId: 1, job: ref('2', 0), start: 4, end: 8 },
-                { cpuId: 1, job: ref('3', 1), start: 12, end: 14 },
-                { cpuId: 2, job: ref('1', 1), start: 12, end: 16 },
+                { cpuId: 1, job: ref('1', 0), start: 0, end: 4, server: null },
+                { cpuId: 2, job: ref('2', 0), start: 0, end: 2, server: null },
+                { cpuId: 2, job: ref('3', 0), start: 2, end: 4, server: null },
+                { cpuId: 1, job: ref('2', 0), start: 4, end: 8, server: null },
+                {
+                    cpuId: 1,
+                    job: ref('3', 1),
+                    start: 12,
+                    end: 14,
+                    server: null,
+                },
+                {
+                    cpuId: 2,
+                    job: ref('1', 1),
+                    start: 12,
+                    end: 16,
+                    server: null,
+                },
             ]);
         });
 
@@ -697,12 +710,12 @@ describe.each(['RM', 'EDF'] as const)(
             );
 
             expect(s.executions).toEqual([
-                { cpuId: 1, job: ref('1', 0), start: 0, end: 2 },
-                { cpuId: 2, job: ref('2', 0), start: 0, end: 2 },
-                { cpuId: 1, job: ref('3', 0), start: 2, end: 4 },
-                { cpuId: 2, job: ref('4', 0), start: 2, end: 4 },
-                { cpuId: 1, job: ref('1', 0), start: 4, end: 8 },
-                { cpuId: 2, job: ref('2', 0), start: 4, end: 8 },
+                { cpuId: 1, job: ref('1', 0), start: 0, end: 2, server: null },
+                { cpuId: 2, job: ref('2', 0), start: 0, end: 2, server: null },
+                { cpuId: 1, job: ref('3', 0), start: 2, end: 4, server: null },
+                { cpuId: 2, job: ref('4', 0), start: 2, end: 4, server: null },
+                { cpuId: 1, job: ref('1', 0), start: 4, end: 8, server: null },
+                { cpuId: 2, job: ref('2', 0), start: 4, end: 8, server: null },
             ]);
             expect(s.events).toEqual([
                 act(0, '1', 0),
@@ -740,10 +753,10 @@ describe.each(['RM', 'EDF'] as const)(
             );
 
             expect(s.executions).toEqual([
-                { cpuId: 1, job: ref('1', 0), start: 0, end: 2 },
-                { cpuId: 2, job: ref('2', 0), start: 1, end: 5 },
-                { cpuId: 1, job: ref('3', 0), start: 2, end: 4 },
-                { cpuId: 1, job: ref('1', 0), start: 4, end: 8 },
+                { cpuId: 1, job: ref('1', 0), start: 0, end: 2, server: null },
+                { cpuId: 2, job: ref('2', 0), start: 1, end: 5, server: null },
+                { cpuId: 1, job: ref('3', 0), start: 2, end: 4, server: null },
+                { cpuId: 1, job: ref('1', 0), start: 4, end: 8, server: null },
             ]);
             expect(s.events).toEqual([
                 act(0, '1', 0),

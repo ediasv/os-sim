@@ -10,6 +10,7 @@ import type { EditItem } from './edit';
 import { DEFAULT_POLICIES, rmPolicy } from './policies';
 import { EditRefusal, SimulationRefusal } from './refusal';
 import { Simulator } from './simulator';
+import { withDerivedShape } from './taskKind';
 
 function task(
     id: string,
@@ -19,7 +20,7 @@ function task(
         'arrival' | 'duration' | 'period' | 'deadline'
     >,
 ): TaskDefinition {
-    return { id, color, rawEvents: '', ...fields };
+    return withDerivedShape({ id, color, rawEvents: '', ...fields });
 }
 
 function run(sim: Simulator, ticks: number): void {

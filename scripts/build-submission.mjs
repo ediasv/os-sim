@@ -56,6 +56,16 @@ const MERGED = [
                 'formato e ordenacao dos identificadores de tarefa',
             ],
             [
+                'src/core/taskKind.ts',
+                'tipo de tarefa',
+                'tipo derivado de cada linha: periodica, aperiodica, esporadica ou servidor',
+            ],
+            [
+                'src/core/schedulability.ts',
+                'escalonabilidade',
+                'teste de utilizacao que decide se uma tarefa entra no sistema',
+            ],
+            [
                 'src/core/defaultColor.ts',
                 'cor padrao',
                 'cor atribuida a tarefas sem cor configurada',
@@ -64,6 +74,11 @@ const MERGED = [
                 'src/core/helpers/key.ts',
                 'chaves',
                 'identificacao e ordenacao de jobs',
+            ],
+            [
+                'src/core/helpers/ascending.ts',
+                'ordem crescente',
+                'comparador numerico que tolera Infinity',
             ],
             [
                 'src/core/helpers/deepCopy.ts',
@@ -130,6 +145,11 @@ const MERGED = [
                 'src/core/eligibility.ts',
                 'elegibilidade',
                 'quais jobs podem executar agora',
+            ],
+            [
+                'src/core/servers.ts',
+                'servidores',
+                'servidores BS, PS, DS e SS: orcamento, reposicao e oferta de requisicoes',
             ],
             [
                 'src/core/activation.ts',

@@ -5,7 +5,7 @@ import { useWorkspace } from './useWorkspace';
 
 // Real core, real simulator: refusals below are the core's own answers.
 const TWO_TASKS = 'RM;5;2\n\n1;F0E0D0;0;3;5;5\n2;A0B0C0;0;1;4;4\n';
-const ONE_CPU = 'RM;5;1\n\n1;F0E0D0;0;3;5;5\n2;A0B0C0;0;1;4;4\n';
+const ONE_CPU = 'RM;5;1\n\n1;F0E0D0;0;1;5;5\n2;A0B0C0;0;1;4;4\n';
 // One job per tick, so the ten activations are used up by tick 9.
 const EVERY_TICK = 'RM;5;1\n\n1;F0E0D0;0;1;1;1\n';
 
@@ -226,6 +226,37 @@ describe('useWorkspace refusals by edit type (#37 criterion 2)', () => {
         expect(workspace.confirmation.value).toBeNull();
         expect(workspace.editor.value?.message).toMatch(/\S/);
         expect(workspace.snapshot.value?.tasks).toHaveLength(2);
+    });
+});
+
+describe('useWorkspace listed tasks (#192)', () => {
+    it('lists the prepared tasks before the start and the snapshot tasks after it', async () => {
+        const workspace = await started(TWO_TASKS, 0);
+
+        expect(workspace.listedTasks.value.map((task) => task.id)).toEqual([
+            '1',
+            '2',
+        ]);
+    });
+
+    it('follows tasks added and removed while running, not the file as loaded', async () => {
+        const workspace = await started(TWO_TASKS, 1);
+        workspace.handle('add-task');
+        workspace.submitEditor({
+            ...workspace.editor.value!.initial,
+            arrival: '9',
+            duration: '2',
+            deadline: '6',
+        });
+
+        expect(workspace.listedTasks.value.map((task) => task.id)).toEqual([
+            '1',
+            '2',
+            '3',
+        ]);
+        expect(workspace.listedTasks.value).toHaveLength(
+            workspace.taskCount.value,
+        );
     });
 });
 

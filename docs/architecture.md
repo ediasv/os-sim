@@ -20,9 +20,14 @@ afirma que os modulos planejados ja existem.
 - [Carregamento](../src/core/loadConfig.ts): `loadConfig` envia ao
   `validateConfig` somente arquivo sem erros de sintaxe e acrescenta linha e
   campo aos problemas do nucleo, cujas mensagens ja citam o valor (DEC-19); nao repete regras
-  semanticas. Antes do `validateConfig`, aplica o periodo padrao a tarefa com
-  periodo zero e devolve `warnings` no sucesso ou junto dos problemas do nucleo
-  (DEC-29, DEC-34).
+  semanticas. Depois da validacao, avisa os campos ignorados de servidor BS,
+  devolvendo `warnings` so no sucesso (DEC-53; o periodo padrao de DEC-29
+  deixou de existir na carga).
+- [Tipos de tarefa](../src/core/taskKind.ts): classifica a linha (servidor,
+  periodica, aperiodica, esporadica) e le os instantes das esporadicas; usado
+  pelo validador e pela edicao (DEC-53).
+- [Escalonabilidade](../src/core/schedulability.ts): utilizacao e teto do teste
+  por utilizacao, pelas funcoes puras que a carga e, depois, a edicao usam (DEC-54).
 
 - [Snapshot](../src/core/snapshot.ts): estado inicial e copia profunda congelada.
 - [Consistencia](../src/core/consistency.ts): `findInconsistencies` confere os
@@ -882,7 +887,9 @@ curto com o motivo, e seu ID nao e reutilizado. Data inicial dos registros:
 
 ### DEC-26: Sem testes de escalonabilidade
 
-- Estado: aceita em 2026-10-24 (decidida pelo usuario na #22). Requisitos:
+- Estado: aceita em 2026-10-24 (decidida pelo usuario na #22); **revogada por
+  DEC-54** (proposta, 2026-12-03): o enunciado v0.7 exige o teste no Projeto B
+  (B.3). Vale como historico do Projeto A. Requisitos:
   REQ-07; afeta a apresentacao (REQ-09, REQ-10).
 - Decisao:
     1. O simulador nao calcula nem exibe utilizacao, limite de RM
@@ -980,7 +987,10 @@ curto com o motivo, e seu ID nao e reutilizado. Data inicial dos registros:
 
 ### DEC-29: Periodo padrao com aviso para aperiodicas no Projeto A
 
-- Estado: aceita em 2026-10-28 (escolhas do usuario na #87, que tambem
+- Estado: aceita em 2026-10-28; **revogada para a carga por DEC-53**
+  (proposta, 2026-12-03): periodo 0 fica 0 e e aperiodica. O padrao 15 so
+  sobrevive como sugestao de tarefa nova e na recusa de periodo zero nas
+  telas, ate a fatia de edicao do Projeto B (escolhas do usuario na #87, que tambem
   resolveram Q-08). Requisitos: REQ-03, REQ-06, REQ-10. Revisa DEC-09 na
   parte que substituia A.4.4 e DEC-10 quanto ao periodo ausente; mantem
   DEC-17 no nucleo. Confirmacao do professor sobre A.4.4 nao obtida.
@@ -2181,7 +2191,8 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
   U+FFFD apenas no SVG, pois nao podem ser representados no documento. No
   rotulo da raia, um ID que nao cabe (mais de 3
   caracteres depois de "Tarefa ") perde o prefixo e e cortado com
-  reticencias, e o ID inteiro fica na dica da raia.
+  reticencias, e o ID inteiro fica na dica da raia (revisto por DEC-64,
+  aceita: o rotulo e so o ID, sem o prefixo "Tarefa").
 - Edicao: o identificador de um item de edicao e procurado pelo texto exato
   (diferente da unicidade, que ignora caixa), e so aceita texto; outro tipo
   e recusado ("deve ser um texto"). Quem edita escolhe a tarefa na lista.
@@ -2306,6 +2317,31 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
 - Ao fim, a interface mostra aviso com o resultado: concluida (tick final) ou
   bloqueada (tick, motivo e jobs informados pelo nucleo).
 
+### DEC-61: Executar tudo cede a janela por tempo decorrido
+
+- Estado: proposta de 2026-12-06; aceita em 2026-12-06 pelo usuario. Revisa a
+  DEC-51 no que ela fixa a cessao por quantidade (um passo por turno), que o
+  usuario havia escolhido. Requisitos: REQ-04, REQ-10. Nao muda resultado, historico
+  nem o contrato de `runAll(maxSteps)`.
+- Problema: um passo por turno custa um quadro por tick (cerca de 16 ms no
+  aplicativo), embora o nucleo calcule um passo em cerca de 0,15 ms. Medido no
+  aplicativo Electron (Xvfb, Node 22): demo 01 (3250 ticks) 68,7 s e demo 08
+  (457 ticks) 3,5 s; sem indicacao de quanto falta.
+- Decisao proposta: a interface continua chamando `runAll` com um passo
+  (`RUN_CHUNK_STEPS = 1`), mas repete a chamada dentro do mesmo turno enquanto
+  nao passar `RUN_FRAME_BUDGET_MS` (12 ms, cerca de um quadro a 60 Hz) e so
+  entao cede a janela. Todo turno calcula ao menos um passo. Mesma sequencia de
+  passos, mesmo historico, "Voltar tick" e controles indisponiveis durante a
+  execucao como na DEC-51; sem barra de progresso nem cancelamento (DEC-49).
+- Justificativa: o orcamento por tempo limita quanto a janela fica sem responder
+  (cerca de um quadro de calculo por turno) independentemente do tamanho da
+  simulacao, e a duracao total passa a depender do nucleo e da pintura, nao de
+  um quadro por tick.
+- Alternativas: bloco fixo de passos (descartado pelo usuario na DEC-51, pois a
+  janela responderia menos em passos caros); exibir progresso (nao feito aqui,
+  alteraria a interface alem do pedido).
+- Verificacao e medicao: ver "Trabalho atual" no plano.
+
 ### DEC-52: Ultimas tarefas restantes suspensas
 
 - Estado: aceita em 2026-11-08 pelo usuario (escolhas: recusar o passo e
@@ -2333,3 +2369,477 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
   singular e no plural, recusa de `tick()` e retomada, e passagem de
   `running` a `suspended` quando a outra tarefa termina); testes que avancavam
   com so uma tarefa suspensa ganharam uma tarefa que chega depois.
+
+### DEC-53: Tipos de tarefa e carga do Projeto B
+
+- Estado: proposta em 2026-12-03 (primeira fatia do Projeto B; aguarda
+  aprovacao do usuario). Requisitos: REQ-11, REQ-03, REQ-06, REQ-08. Fonte:
+  enunciado v0.7 (B.1 e B.2), professor e
+  [desenho](superpowers/specs/2026-12-03-projeto-b-design.md). Revoga DEC-29
+  na carga; revisa DEC-09, DEC-10, DEC-17 e DEC-48 como abaixo.
+- Decisao:
+    1. `TaskDefinition` ganha `kind` (`periodic`, `aperiodic`, `sporadic`,
+       `server`), `serverKind` (`BS`, `PS`, `DS`, `SS` ou nulo) e `events`
+       (instantes relativos ao ingresso, so na esporadica). Sao derivados por
+       `deriveTaskShape` dentro de `validateConfig`, que sempre os recalcula;
+       quem constroi o arquivo usa `TaskInput`, sem esses campos. O nucleo
+       nunca reinterpreta ID ou periodo depois.
+    2. Servidor: ID `^(BS|PS|DS|SS)[0-9]+$` sem distinguir caixa, decidido
+       antes do periodo; `PS`, `PSa` e `PS1x` sao tarefas comuns (decisao da
+       equipe). PS, DS e SS exigem periodo >= 1 e duracao >= 1; BS valida os
+       campos e a carga avisa, um aviso por campo, que duracao e periodo sao
+       ignorados. `maxJobs` de servidor e 0, sem `nextActivation`, e ele ja
+       conta como terminado: nao impede o termino (DEC-49). O motor executa
+       BS, PS e DS desde DEC-56 e SS desde DEC-57.
+    3. Periodo: 0 ou vazio fica 0 (aperiodica, um job no ingresso, DEC-09);
+       negativo e esporadica, com `|periodo|` como intervalo minimo. So um
+       inteiro negativo exato e esporadica; outro valor invalido cai em
+       aperiodica para o validador relatar so o erro do periodo. O parser
+       normaliza `-0` para 0.
+    4. Esporadica: `lista_eventos` com inteiros >= 0, estritamente crescentes,
+       ate 100, com diferenca entre consecutivos >= `|periodo|`; qualquer
+       violacao e erro de carga com linha, campo, valor e motivo (DEC-19);
+       violar o intervalo minimo como erro e proposta aberta com o professor.
+       `maxJobs` = numero de instantes; a ativacao do job k e
+       `ingresso + instante_k` (`activateTask`, `firstActivation`), com
+       prazo contado de cada chegada.
+    5. Prazo 0 so em aperiodica e esporadica: "sem prazo", prazo absoluto
+       `Infinity`. Nunca satisfaz `prazo <= relogio`, entao nao ha perda de
+       prazo, e `Infinity` fica depois de todo valor finito no EDF; o
+       desempate compara por `<` e `>`, sem subtracao. `Infinity` e um
+       numero primitivo: sobrevive a `deepCopy`, `freezeCopy` e `thaw`
+       (teste em `activation.test.ts`); so nao sobreviveria a copia via JSON,
+       que o nucleo nao usa. A interface mostra o valor como texto do numero
+       ate a fatia de Gantt tratar o caso.
+    6. RM: prioridade por periodo so se periodo > 0; aperiodica e esporadica
+       ficam abaixo, empatadas entre si (DEC-17 estendida). EDF usa o prazo
+       absoluto do job. Sem servidor em acao, aperiodicas e esporadicas
+       concorrem diretamente.
+    7. Inclusao por edicao: `includeTask` e `checkTaskField` passam pelo
+       `validateConfig` e recalculam o tipo; a edicao de periodo recusa
+       valores < 1 (mudar de tipo segue recusado, e a inclusao de aperiodica e
+       esporadica foi aberta em DEC-59).
+- Alternativas descartadas: tipo derivado em cada uso (espalha a leitura do
+  ID); campos opcionais na definicao (permitiria `kind` ausente e `maxJobs`
+  indefinido); manter o periodo padrao (contraria B.1.2).
+- Consequencias: o demo 06 virou `06-aperiodica-periodo-zero.txt`; o aviso de
+  carga da interface passou a se chamar "Avisos na carga do arquivo". O teste
+  de escalonabilidade (REQ-12) ainda nao existe nesta fatia.
+  DEFAULT_TASK_PERIOD permanece so para tarefa nova nas telas.
+
+### DEC-54: Teste de escalonabilidade
+
+- Estado: proposta em 2026-12-03 (primeira fatia do Projeto B; aguarda
+  aprovacao do usuario). Requisitos: REQ-12, REQ-07. Fonte: enunciado v0.7
+  (B.3), professor (teto do algoritmo vezes o numero de CPUs) e capitulo 2.3.2
+  (garantia dinamica). Revoga DEC-26.
+- Decisao:
+    1. `schedulability.ts` (puro): `utilizationOf` soma `C/P` das periodicas e
+       dos servidores PS, DS e SS; BS nao soma; esporadica soma `C/|periodo|`
+       so se nao ha servidor no conjunto; aperiodica nao soma. `terms` conta
+       os termos somados (BS nao conta). `utilizationCeiling`: EDF `m`; RM
+       `m * n * (2^(1/n) - 1)`; sem termos o teto e `m` e tudo passa.
+       `admitTask` testa uma tarefa contra as ja aceitas, recalculando a soma
+       do conjunto inteiro (um servidor que chega depois libera uma
+       esporadica ja contada) e comparando com tolerancia de 1e-9 para que uma
+       soma exatamente igual ao teto nao seja recusada por arredondamento.
+    2. A regra das esporadicas e uma constante,
+       `SPORADIC_COUNTS_WITH_SERVER` (proposta: `false`, a esporadica atendida
+       por servidor esta coberta por ele; so assim o exemplo do professor
+       passa, U = 0,667 contra 1,2 com `C/min`). Pendente com o professor; a
+       troca e mudar essa linha.
+    3. Na carga, `loadConfig` valida o arquivo inteiro e depois admite as
+       tarefas na ordem, cada uma contra as aceitas ate ali: a recusada nao
+       entra no `config`, nem no mapa de linhas, e as demais seguem. Cada
+       recusa e um aviso `origin: 'schedulability'` com linha, campo `tarefa`
+       e `schedulabilityRefusalMessage` (U antes, U com a tarefa, teto,
+       algoritmo e CPUs; "o teste e suficiente, nao exato"), reutilizavel pela
+       edicao como `EditRefusal`.
+    4. Ordem: a admissao e por tarefa e usa so as aceitas, mas "ha servidor"
+       vale para o arquivo inteiro (qualquer linha de servidor valida), entao
+       uma esporadica listada antes de um servidor e julgada como se listada
+       depois (corrigido apos a primeira fatia, que avaliava na ordem do
+       arquivo). As demais tarefas continuam testadas na ordem do arquivo,
+       como o enunciado ("a medida que sao carregadas").
+- Alternativas descartadas: recusar o arquivo inteiro (A.3.3.7 trata arquivo
+  valido que nao carrega como falha grave); testar so no fim (nao diz qual
+  tarefa passou do teto); contar BS como termo (reduziria o teto RM sem
+  haver capacidade).
+- Consequencias: cenarios de sobrecarga da Parte A (demos 03 e 07) carregam
+  com as ultimas tarefas recusadas; os testes dessas demos rodam o motor sobre
+  o arquivo sem o teste (`parseConfig` + `requireValidConfig`) para manter a
+  conferencia da perda de prazo. A inclusao e edicao durante a simulacao e a
+  exibicao de U e do teto ficam para a fatia de edicao e interface. A edicao
+  foi feita em DEC-59; a exibicao de U e do teto foi feita em DEC-58.
+
+### DEC-55: Requisicoes, fila compartilhada e aperiodicas sem servidor
+
+- Estado: proposta em 2026-12-03 (fatia 2 do Projeto B; aguarda aprovacao do
+  usuario). Requisitos: REQ-13, REQ-11. Fonte: enunciado v0.7 (B.1.1 e B.2.2),
+  professor e [desenho](superpowers/specs/2026-12-03-projeto-b-design.md).
+  Estende DEC-17 e DEC-53; a execucao pelos servidores esta em DEC-56.
+- Decisao:
+    1. Requisicao e o job de uma tarefa aperiodica ou esporadica
+       (`isRequestTask`). Um servidor nunca vira job (DEC-56): o invariante de
+       um job por CPU e as politicas trocaveis (A.4.2) ficam como estao.
+    2. Com pelo menos um servidor no arquivo (`hasServers`, estavel porque a
+       edicao nao inclui nem exclui servidor), a requisicao so chega a politica
+       como oferta de um servidor, com a prioridade dele (DEC-56). Sem nenhum
+       servidor, aperiodicas e esporadicas concorrem diretamente com as
+       periodicas: RM as poe abaixo das periodicas, empatadas entre si (DEC-53
+       item 6); EDF usa o prazo absoluto do proprio job, e a sem prazo
+       (`Infinity`) fica depois de toda periodica.
+    3. A fila compartilhada de requisicoes livres tem a ordem de `queueOrder`
+       (B.2.2): prazo absoluto finito crescente, depois as sem prazo; empate por
+       chegada (FIFO); depois a de menor duracao (A.4.3); o que sobrar mantem a
+       ordem das tarefas (ordenacao estavel). A ordem independe do algoritmo e
+       do servidor.
+    4. Uma requisicao que executou por um servidor fica presa a ele ate
+       terminar (`Job.servedBy`, gravado no despacho quando a politica a
+       escolhe com a oferta de um servidor; B.1.1). Nunca muda de servidor, mesmo
+       que outro tenha capacidade; `servedBy` e nulo para periodicas e quando
+       nao ha servidor.
+    5. Progresso (DEC-49): com servidores, uma requisicao elegivel so conta como
+       trabalho possivel se algum servidor pode atende-la (`canServeRequests`: BS,
+       PS ou DS nao suspenso nem concluido; o SS esperando reposicao conta,
+       DEC-57). Requisicao esperando o proximo periodo e atividade futura, nao
+       bloqueio.
+- Alternativas descartadas: servidor como job que empresta a CPU a uma
+  aperiodica (so uma CPU por servidor; o professor exigiu capacidade global em
+  varias CPUs); escalonador em dois niveis (duplica o desempate e quebra A.4.2).
+- Consequencias: a politica nao le o tipo da tarefa nem o algoritmo no motor; so
+  recebe `PolicyCandidate.server` (DEC-56). Verificacao:
+  `src/core/servers.simulation.test.ts` (ordem da fila, vinculo, sem servidor
+  habil), `src/core/taskTypes.simulation.test.ts` e
+  `src/core/policies.test.ts`.
+
+### DEC-56: Servidores BS, PS e DS no motor
+
+- Estado: proposta em 2026-12-03 (fatia 2 do Projeto B; aguarda aprovacao do
+  usuario). Requisito: REQ-13. Fonte: enunciado v0.7 (B.2), professor
+  (capacidade global por servidor; 1 tick = 1 unidade; oferta limitada pela
+  capacidade) e capitulo 2.8.1, figuras 2.14 a 2.16 (apoio). Estende DEC-55,
+  DEC-53 item 2 e DEC-22; o SS esta em DEC-57.
+- Decisao:
+    1. O servidor e um orcamento no proprio TCB (`ServerState`: `capacity`,
+       `periodStart`, `periodDeadline`, `nextReplenishment`), copiado e
+       restaurado com os snapshots. Os periodos de PS e DS comecam em
+       `ingresso + k * periodo`, sem o limite de dez jobs; a cada inicio de
+       periodo o prazo do periodo e `inicio + prazo` e a capacidade volta a
+       `duracao` (sem acumular), com o evento `capacity-replenished`. Antes do
+       primeiro periodo o servidor nao oferece nada.
+    2. Oferta limitada (`offerRequests`, pura): cada servidor com capacidade
+       oferta no maximo a capacidade restante em requisicoes, primeiro as ja
+       presas a ele, depois livres da fila compartilhada (DEC-55 item 3). Os
+       servidores PS, DS e SS tomam requisicoes livres em ordem de prioridade
+       (ordenados pela propria politica por `rankServers`, uma visao com um
+       candidato por servidor, para o motor nunca ler o algoritmo) e o BS por
+       ultimo; uma requisicao tomada sai da fila dos demais. Com isso a
+       capacidade global gasta no tick nunca passa do que resta, em quantas
+       CPUs for.
+    3. Prioridade do servidor: `PolicyCandidate.server` (`ServerPriority`:
+       `period` e `absoluteDeadline`). RM le o periodo do servidor; EDF le o
+       prazo absoluto do periodo corrente; o restante do desempate le o job.
+       O BS empresta `Infinity` nos dois, abaixo de toda periodica em RM e EDF.
+    4. Gasto: `chargeServers` debita 1 unidade por requisicao que executou o
+       tick que termina, do servidor que a atendeu, antes de o relogio andar
+       (as CPUs ainda tem os jobs). Capacidade negativa seria defeito e lanca
+       erro. O BS tem orcamento infinito e nao e debitado.
+    5. PS descarta: no despacho, o PS com capacidade que acaba sem oferecer
+       nada (fila vazia, ou requisicao tomada por servidor de maior prioridade)
+       perde o restante ate o proximo periodo (`discardCapacity`, evento
+       `capacity-exhausted` com `reason: 'discarded'`). DS preserva a
+       capacidade durante o periodo, e a requisicao que chega depois e atendida
+       logo. BS nao tem capacidade nem periodo efetivos.
+    6. Eventos: `capacity-replenished` (`capacity` = valor depois) e
+       `capacity-exhausted` (`reason: 'spent'` quando requisicoes esgotaram,
+       `'discarded'` quando o PS desistiu). Ordem no passo (DEC-22): executa o
+       tick; `chargeServers`; relogio avanca; conclusoes e perdas de prazo;
+       `capacity-exhausted` por gasto; ativacoes; reposicoes de periodo; edicao;
+       quantum; despacho, onde ocorrem a oferta e o descarte do PS.
+    7. Servidores nao contam para o termino (`maxJobs` 0, ja terminados, DEC-53)
+       e nao impedem a deteccao de falta de progresso (DEC-55 item 5).
+    8. Invariantes em `findInconsistencies`: orcamento so em tarefa de servidor
+       e em [0, `duracao`] (BS nao tem); requisicao servida so por servidor
+       existente; com servidores, toda requisicao em execucao tem servidor; nenhum
+       servidor atende mais requisicoes em execucao que a capacidade.
+    9. Edicao durante a simulacao: o editor recusa, com motivo em portugues
+       ("nao suportado durante a simulacao; altere o arquivo e recarregue"),
+       mudar ingresso, duracao, periodo ou prazo de servidor, forcar ou concluir
+       servidor, exclui-lo ou incluir tarefa com ID de servidor, porque o
+       orcamento e as requisicoes presas dependem dos valores com que a execucao
+       comecou (A.3.4 aceita recusa justificada). Suspender e retomar servidor
+       sao aceitos. Forcar uma requisicao e aceito: com servidor no sistema, a
+       requisicao forcada e oferecida pelo servidor, sem furar B.1.1 (correcao
+       da revisao do PR #153, PR #184). Suspende-la a tira da oferta sem soltar
+       o servidor. A cor segue editavel.
+- Alternativas descartadas: 1 tick = meio tick para reproduzir as figuras
+  fracionadas (converte unidades no app todo; as figuras 2.15 e 2.16 sao
+  conferidas dobradas); capacidade por CPU (o professor pediu global); PS
+  mantendo capacidade ociosa (e o DS).
+- Consequencias: `Job.servedBy` e `ExecutionSlice.server` alimentam o Gantt na
+  fatia seguinte; a interface ignora os eventos novos ate la. Verificacao:
+  `src/core/servers.simulation.test.ts`, `src/core/servers.figures.test.ts`,
+  `src/core/policies.test.ts`, `src/core/consistency.test.ts` e
+  `src/core/simulator.servers.edit.test.ts`.
+
+### DEC-57: Servidor esporadico (SS)
+
+- Estado: proposta em 2026-12-03 (fatia 3 do Projeto B; aguarda aprovacao do
+  usuario). Requisito: REQ-13. Fonte: professor (capacidade global; regra do
+  intervalo ativo para varias CPUs, proposta pelo Vinicius e aceita) e capitulo
+  2.8.1, figura 2.17 (apoio). Estende DEC-56; usa a ordem de DEC-22.
+- Decisao:
+    1. O SS comeca no ingresso com capacidade `duracao`. Tem periodos como o
+       DS (`periodStart`, `periodDeadline`, `nextReplenishment` avancam a cada
+       `periodo`), so para a prioridade: RM pelo periodo, EDF pelo prazo
+       absoluto do periodo corrente. A capacidade **nao** volta no inicio do
+       periodo. Antes do ingresso nao oferece nada.
+    2. Estado no TCB (`ServerState`): `replenishments` (lista de
+       `{ time, amount }` ordenada por `time`), `activeSince` (tick em que o
+       intervalo ativo abriu, ou nulo) e `activeConsumed` (unidades gastas
+       nele). Copiado e restaurado com o resto do TCB pelos snapshots.
+    3. Requisicao pendente do SS: job elegivel de aperiodica ou esporadica que
+       ja esta preso a ele ou ainda esta livre. Livre conta mesmo que outro
+       servidor a venca: um intervalo que nao gasta nada nao agenda nada.
+       Servidor suspenso ou concluido nao tem pendencia.
+    4. `updateActiveIntervals` (idempotente) abre o intervalo quando ha
+       pendencia e capacidade > 0 (`activeSince` = relogio, `activeConsumed` = 0) e o fecha quando uma das duas acaba; ao fechar, se `activeConsumed`
+        > 0, agenda `{ time: activeSince + periodo, amount: activeConsumed }`.
+        > O intervalo nao e partido pela preempcao nem por a requisicao esperar
+        > CPU: vale desde a pendencia, como na figura 2.17 (A preempta C e o
+        > intervalo continua). Requisicao que chega no mesmo tick em que a anterior
+        > termina continua o mesmo intervalo.
+    5. Ordem no passo (DEC-22): executar o tick; `chargeServers` debita a
+       capacidade e soma em `activeConsumed`; relogio avanca; conclusoes e
+       perdas de prazo; `capacity-exhausted` (`spent`); ativacoes;
+       `updateActiveIntervals` (fecha por esgotamento ou por fila vazia antes
+       de qualquer reposicao); `replenishServers` (periodos e, no SS, as
+       reposicoes com `time <= relogio`, cada uma um `capacity-replenished`
+       com a capacidade resultante); edicao; quantum; despacho, que chama
+       `updateActiveIntervals` de novo (abre o intervalo, ja com a capacidade
+       reposta, e absorve requisicoes incluidas ou removidas pela edicao) e
+       oferece requisicoes como DEC-56.
+    6. Reposicao: soma `amount` a capacidade, limitada a `duracao`; o evento
+       leva o relogio do passo, nao `time`, porque um intervalo mais longo que
+       o periodo so fecha depois do instante agendado e a quantidade so e
+       conhecida ao fechar (a reposicao entra no passo em que o intervalo
+       fecha). Como o intervalo fecha ao zerar a capacidade, nao ha impasse.
+    7. Invariante em `findInconsistencies`: capacidade + reposicoes pendentes
+        - `activeConsumed` nunca acima de `duracao` (na pratica, igual), e
+          `activeConsumed` zero sem intervalo aberto.
+    8. Progresso (DEC-49): o caso especial do SS inerte sai; requisicao
+       esperando reposicao e atividade futura, nao bloqueio.
+- Alternativas descartadas: abrir o intervalo so quando a requisicao comeca a
+  executar (a figura 2.17 conta desde a chegada); partir o intervalo a cada
+  periodo (mais regras sem exemplo que as peca); reposicao no instante agendado
+  mesmo com intervalo aberto (a quantidade ainda nao existe).
+- Consequencias: o exemplo do professor passa a usar `sS1` (a escala mudou, ver
+  `src/main/projectBExample.test.ts`); o evento `capacity-replenished` do SS
+  carrega a capacidade apos a reposicao, nao a duracao; campos novos em
+  `ServerState` exigem atualizar quem monta o estado a mao (testes). A figura
+  2.17 e conferida em versao dobrada (CSS 5, chegadas 9 e 16, duracoes 2).
+
+### DEC-58: Gantt e inspecao do Projeto B
+
+- Estado: proposta de 2026-12-03. Requisitos: REQ-09, REQ-13 (B.4).
+  Estende DEC-50 (modelo comum) e DEC-08; consome DEC-53 a DEC-56.
+- Decisao: o modelo comum (`buildGanttModel`) passa a conhecer servidores, e
+  tela e SVG desenham o mesmo.
+    1. Linha do servidor, na ordem de ID (DEC-48). Servidor nao tem jobs, entao
+       a linha nao tem trechos proprios: `serverRuns` sao os intervalos em que ao
+       menos uma requisicao sua executa, derivados de `ExecutionSlice.server`
+       (cortes nas fronteiras dos trechos, vizinhos iguais fundidos). Desenho:
+       cor do servidor com hachura a -45 graus (a suspensa e escura a +45), rotulo e
+       dica com as CPUs usadas e as requisicoes atendidas (capacidade global).
+    2. Linha da aperiodica ou esporadica: execucao na cor dela; servida
+       (`server` nao nulo) ganha borda tracejada grossa na cor do texto, e a
+       concorrencia direta fica solida. Rotulo e dica citam o servidor.
+    3. Marcadores na linha do servidor: reposicao (`+`), capacidade esgotada
+       (retangulo vazio) e capacidade descartada (retangulo vazio riscado), esta
+       separada porque `discarded` nao e gasto. Chegada e termino reusam os
+       marcadores existentes.
+    4. As entradas de legenda de servidor so aparecem quando o historico as usa,
+       como as de edicao (DEC-50 item 4); o SVG segue sem teto de tempo.
+    5. Inspecao: tipo da tarefa (periodica, aperiodica, esporadica, servidor
+       BS/PS/DS/SS); do servidor, capacidade atual e maxima, inicio do periodo e
+       proxima reposicao, lidos do estado; da requisicao, quem a atende ou a fila
+       compartilhada (ou "direta" sem servidor); painel do sistema com servidores,
+       fila compartilhada em ordem, U e teto vigentes (`utilizationOf`,
+       `utilizationCeiling`) e o aviso de que o teste e suficiente, nao exato.
+    6. A fila compartilhada na interface e a das requisicoes elegiveis ainda nao
+       presas a servidor, na ordem de `queueOrder` do nucleo (prazo finito, chegada,
+       menor duracao). O nucleo exporta o comparador e a interface o usa, sem
+       copia propria; um teste confere a ordem da fila contra ele.
+    7. Prazo infinito aparece como "sem prazo" em toda a interface; o SVG nao
+       imprime prazos. Periodo de aperiodica ("sem periodo") e de esporadica
+       ("intervalo minimo N") tambem deixam de mostrar o valor interno.
+- Alternativas descartadas: linha do servidor com um job sintetico (violaria
+  DEC-56); uma hachura unica para todos os servidores (perde a cor).
+- Acrescimos de 2026-12-03, depois de DEC-57: a inspecao do SS mostra o
+  intervalo ativo (desde quando e quanto consumiu) e as reposicoes pendentes
+  (instante e quantidade), lidos de `activeSince`, `activeConsumed` e
+  `replenishments`; o servidor tem status proprio na lista de tarefas, lido do
+  orcamento (BS "Servidor de background"; com capacidade, "Servidor com
+  capacidade"; sem, "Servidor sem capacidade"; antes do primeiro periodo,
+  "Aguardando ativacao"), sem regra alem do estado do nucleo; e a projecao de
+  inspecao expoe `kind` e `serverKind`, que os formularios de edicao usam em vez
+  de rederivar o tipo pelo ID e pelo sinal do periodo.
+- Acrescimo de 2026-12-06 (REQ-09, REQ-13; correcao, sem nova decisao;
+  aceito pelo usuario em 2026-12-06, PR #198): o
+  resultado do SVG e "final" (`isFinalSnapshot`) quando toda tarefa que nao e
+  servidor tem `task-finished`. Servidores nao emitem esse evento e nao contam
+  para o termino no nucleo (DEC-53, DEC-55 item 5), entao antes a simulacao
+  concluida com servidor saia "parcial". Sem tarefa que nao seja servidor, o
+  resultado segue parcial. As demais tarefas ainda exigem `task-finished`; o
+  nucleo tambem aceita tarefa concluida ou interrompida por edicao, o que esta
+  verificacao nao cobre (limitacao ja existente, fora desta correcao). A
+  nocao e calculada em `buildGanttModel` (`model.final`) e so `ganttSvg.ts` a
+  consome.
+
+### DEC-59: Edicao no Projeto B (teste de escalonabilidade e tarefas aperiodica e esporadica)
+
+- Estado: proposta em 2026-12-03 (fatia de edicao do Projeto B; aguarda
+  aprovacao do usuario). Requisitos: REQ-05, REQ-11, REQ-12, REQ-13. Fonte:
+  enunciado v0.7 (A.3.1, A.3.4, B.3: o teste vale "antes de qualquer tarefa
+  ser aceita e incluida", inclusive as criadas durante a execucao) e
+  [desenho](superpowers/specs/2026-12-03-projeto-b-design.md). Estende DEC-37,
+  DEC-46, DEC-53 item 7 e DEC-54; usa a recusa de servidores de DEC-56.
+- Decisao:
+    1. Pelo teste: inclusao (`addTask`) e as edicoes que mudam a utilizacao ou
+       o teto (duracao, periodo, quantidade de CPUs, algoritmo) passam por
+       `judgeChange` sobre o conjunto vigente na edicao em curso (DEC-45): o
+       alvo antes e depois do item. O prazo, a cor e o ingresso nao entram. A
+       recusa e um `EditRefusal` do item, sem aplicacao parcial (a edicao
+       inteira e recusada, como em DEC-37), com `schedulabilityRefusalMessage`
+       na inclusao (U antes, U com a tarefa, teto, algoritmo e CPUs) e
+       `schedulabilityEditRefusalMessage` nas demais ("U depois da alteracao").
+    2. Conjunto testado: as tarefas do alvo que nao estao concluidas. Tarefa
+       concluida pelo usuario sai da soma (nao pede mais CPU); a que apenas
+       terminou seus jobs sem ser concluida continua contando, a leitura mais
+       simples e a segura (superestima a carga, nunca subestima). Tarefas
+       incluidas antes no mesmo tick contam, na ordem dos itens.
+    3. So a piora e julgada: o item e recusado quando a utilizacao sobe ou o
+       teto cai e o resultado fica acima do teto. Um conjunto ja acima do teto
+       (so possivel sem passar pela carga) pode ser reduzido aos poucos em vez
+       de ficar travado; ja o que o piora e recusado.
+    4. Inclusao de aperiodica e esporadica: `NewTask` ganha `rawEvents`
+       opcional; periodo 0 inclui aperiodica e negativo inclui esporadica, com a
+       mesma validacao da carga (`validateConfig`, `parseSporadicEvents`), prazo
+       0 so para esses tipos, ativacao em `ingresso + instante` e atendimento
+       por servidor quando ha (DEC-55). A esporadica sem servidor soma
+       `C/|periodo|` no teste (DEC-54); a aperiodica nao soma e entra sempre.
+       Servidor continua recusado por ID (DEC-56).
+    5. Mudar o tipo continua recusado, agora com motivo proprio: periodo < 1 em
+       tarefa periodica (a mensagem de periodo mais o aviso de que 0 ou
+       negativo mudaria o tipo) e qualquer periodo diferente do atual em tarefa
+       aperiodica ou esporadica ("o periodo define o tipo ... nao suportado
+       durante a simulacao; altere o arquivo e recarregue"). Reenviar o valor
+       atual segue aceito. `checkRemainingLimit` passa a usar o ultimo instante
+       da lista na esporadica.
+    6. Interface: o dialogo de inclusao aceita periodo 0 e negativo, mostra o
+       campo de instantes quando o periodo e negativo e explica o prazo 0 como
+       "sem prazo"; o periodo de tarefa nao periodica aparece bloqueado com o
+       motivo. O formulario de tarefas da configuracao segue as regras da carga
+       (periodo 0 e negativo, instantes, prazo 0) e aplica o mesmo teste a
+       tarefa salva e a mudancas de algoritmo e CPUs, mostrando a recusa no
+       campo.
+- Alternativas descartadas: contar tarefas que ja terminaram (sem utilidade para a
+  carga futura, mas exigiria definir "terminada" por tarefa); julgar tambem
+  as edicoes que apenas reduzem a carga (travaria o conjunto acima do teto);
+  suportar a mudanca de tipo (cada transicao muda ativacao e prioridade; a
+  recusa e aceita por A.3.4).
+- Consequencias: testes de edicao anteriores que usavam cargas acima do teto
+  ganharam folga (duracao menor, periodos maiores ou mais CPUs); a exibicao de U
+  e do teto na interface foi feita na fatia de inspecao (DEC-58, item 5).
+  Verificacao:
+  `src/core/simulator.edit.schedulability.test.ts`, `src/core/edit.test.ts`,
+  `src/renderer/features/editing/*.test.ts`,
+  `src/renderer/features/configuration/*.test.ts` e `src/renderer/App.test.ts`.
+
+### DEC-62: Demos de prazo perdido e de servidores, e aviso de servidor recusado
+
+- Estado: aceita pelo usuario em 2026-12-06 (PR #195, issue #190). Requisitos:
+  REQ-08, REQ-12, REQ-13. Relacionada a DEC-54, DEC-55 e DEC-59.
+- Problema: com o teste de escalonabilidade na carga (DEC-54), os demos 03 e 07
+  carregam com uma tarefa so, entao a perda de prazo descrita no README nao
+  aparece pela interface; e as entradas das figuras 2.15 e 2.17 perdem o
+  servidor sob RM. O aviso de um servidor recusado falava so da tarefa, nao de
+  que as aperiodicas e esporadicas passam a concorrer direto com as periodicas
+  (DEC-55 item 5).
+- Decisao:
+    1. Manter os demos 01 a 11 sem mudanca; o README passa a dizer o que a
+       interface mostra em 03 e 07 (uma tarefa carregada, as demais recusadas).
+       O usuario decidiu manter 03 e 07 como estao.
+    2. Acrescentar os demos 13 (perda de prazo que passa no teste: RM, A com
+       prazo 3 e duracao 5) e 14 a 17 (um por servidor: BS, PS, DS e SS, sem
+       recusa), com resultado derivado a mao e conferido por
+       `src/main/demoConfigs.test.ts`.
+    3. O aviso de recusa de um servidor (carga e inclusao pela edicao) ganha a
+       frase "Sem o servidor, as tarefas aperiódicas e esporádicas passam a
+       concorrer direto com as periódicas." depois do texto atual
+       (`schedulabilityRefusalMessage`, parametro `isServer`). Muda o texto de
+       uma mensagem que os testes fixam; o teto e a formula de DEC-54 nao mudam.
+- Alternativas descartadas: relaxar o teste para os demos 03 e 07 (fora do
+  escopo, DEC-54); trocar os demos antigos sem acordo.
+- Decidido pelo usuario: manter 03 e 07 e aceitar o novo texto do aviso.
+
+### DEC-64: Rotulo da raia e so o ID, sem o prefixo "Tarefa"
+
+- Estado: aceita pelo usuario em 2026-12-06 (issue 192). Requisitos: REQ-09,
+  REQ-10. Revisa o item "Rotulos" de DEC-48.
+- Contexto: DEC-48 mandava que um ID com mais de 3 caracteres depois de
+  "Tarefa " perdesse o prefixo e fosse cortado com reticencias. A implementacao
+  cortava ate o ID que cabe sozinho: `Ps02`, `a003` e `esp02` (IDs do exemplo do
+  professor, demo 11) saiam como "Ps02...", "a003...", "esp02..." na tela e no
+  SVG, embora o professor identifique as tarefas pelo ID (A.2.5). Com o prefixo
+  so nos IDs curtos, as raias ficavam desiguais ("Tarefa t01" ao lado de
+  "Ps02").
+- Decisao: regra unica em `laneLabel` (`gantt/geometry.ts`), usada pela tela e
+  pelo SVG, com a largura util da coluna de rotulos (66 px, fonte de 12 px):
+    1. o rotulo e so o ID, em todas as raias, quando cabe (ate cerca de 10
+       caracteres, cobrindo os 6 pedidos);
+    2. senao o ID cortado com reticencias e "Tarefa <id>" na dica (DEC-48).
+- Alternativas descartadas: manter "Tarefa <id>" nos IDs curtos (raias
+  desiguais); alargar a coluna de rotulos (muda a geometria do Figma e o SVG de
+  todas as configuracoes); reduzir a fonte (perde legibilidade).
+- Consequencias: o SVG de todas as configuracoes muda (rotulos sem o prefixo);
+  `numericIds.golden.test.ts` teve o hash refeito. Verificacao:
+  `geometry.test.ts`, `ganttSvg.test.ts`, `GanttChart.test.ts`.
+
+### DEC-65: A lista de tarefas do painel esquerdo nao esvazia ao iniciar
+
+- Estado: aceita pelo usuario em 2026-12-06 (issue 192). Requisitos: REQ-09,
+  REQ-10.
+- Contexto: `draftTasks` (`useWorkspace.ts`) devolvia lista vazia depois do
+  inicio; o painel esquerdo ficava so com "Adicionar tarefa" e as tarefas so
+  apareciam no painel de inspecao. O esvaziamento era intencional no codigo,
+  mas nenhuma decisao o registrava, e o usuario o considerou um defeito.
+- Decisao: `listedTasks` lista as tarefas do rascunho antes do inicio e as do
+  snapshot depois (inclui tarefas incluidas ou removidas por edicao, DEC-46),
+  de modo que a lista acompanha `taskCount`. Depois do inicio a lista e so de
+  consulta: nenhum cartao fica selecionado e `selectTask` e ignorado, pois a
+  selecao serve a "Editar tarefa", que so existe na preparacao; a edicao em
+  execucao continua no painel de inspecao.
+- Alternativas descartadas: registrar o esvaziamento como intencional (deixa o
+  painel quase vazio na tela principal); tornar os cartoes selecionaveis em
+  execucao (duplica a selecao do painel de inspecao).
+- Verificacao: `useWorkspace.edit.test.ts` (lista e `taskCount` acompanham o
+  snapshot) e `App.test.ts` (a lista nao muda ao iniciar).
+
+### DEC-66: ID editavel ao adicionar tarefa na preparacao
+
+- Estado: aceita pelo usuario em 2026-12-06 (issue #201). Requisitos: REQ-05,
+  REQ-11. Alinha a tela de preparacao a DEC-48 (ID sugerido ou digitado).
+- Contexto: o dialogo de inclusao da preparacao mostrava o ID desabilitado,
+  entao a tela nao criava tarefa com ID de servidor (`BS1`, `PS1`, `DS1`,
+  `SS1`) nem com ID legivel; so o arquivo e a inclusao durante a simulacao
+  aceitavam ID digitado.
+- Decisao: ao adicionar, o campo ID vem com a sugestao gerada (`suggestTaskId`)
+  e pode ser editado; ID repetido ou invalido e recusado pelo nucleo
+  (`validateConfig`) com o motivo no campo ID, sem alterar o rascunho. Ao editar
+  tarefa existente o ID continua fixo.
+- Alternativas descartadas: permitir mudar o ID de tarefa existente (fora do
+  pedido; muda a identidade de tarefa ja referenciada).
+- Verificacao: `TaskDialog.test.ts` (ID editavel so ao adicionar, enviado sem
+  espacos, motivo no campo) e `draft.test.ts` (ID repetido recusado).

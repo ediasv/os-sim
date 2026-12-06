@@ -37,23 +37,33 @@ import type {
     TaskControlBlock,
     TaskDefinition,
     TaskId,
+    TaskInput,
     TaskStatus,
 } from './domain';
 import type { EditItemRefusal } from './refusal';
+import {
+    judgeChange,
+    schedulabilityEditRefusalMessage,
+    schedulabilityRefusalMessage,
+    type SchedulabilityVerdict,
+    type TestedSystem,
+} from './schedulability';
 import { createTcb } from './snapshot';
 import { sameTaskId, suggestTaskId, validateTaskId } from './taskId';
+import { serverKindOf, withDerivedShape } from './taskKind';
 
 /**
- * A task to include: a `TaskDefinition` without the raw event list, which
- * Project A never runs (DEC-46). Derived so a new definition field cannot be
- * forgotten here. A missing period takes the default (DEC-29), a missing
- * color is picked by the engine, and a missing ID is the suggested one: the
- * highest number ever used plus one (DEC-48). A typed ID must be valid text
- * and never used before, even by a removed task.
+ * A task to include: a `TaskDefinition` derived from `TaskInput` so a new
+ * definition field cannot be forgotten here (DEC-46). A missing period takes
+ * the default (DEC-29), a missing color is picked by the engine, and a missing
+ * ID is the suggested one: the highest number ever used plus one (DEC-48). A
+ * typed ID must be valid text and never used before, even by a removed task.
+ * Period 0 includes an aperiodic task and a negative one a sporadic task,
+ * whose `rawEvents` lists the arrival instants as in the file (DEC-59).
  */
 export type NewTask = Readonly<
-    Omit<TaskDefinition, 'id' | 'rawEvents' | 'period' | 'color'> &
-        Partial<Pick<TaskDefinition, 'id' | 'period' | 'color'>>
+    Omit<TaskInput, 'id' | 'period' | 'color' | 'rawEvents'> &
+        Partial<Pick<TaskInput, 'id' | 'period' | 'color' | 'rawEvents'>>
 >;
 
 /** One change the user asks for. */
@@ -278,10 +288,15 @@ function checkTaskField(
             };
         }
     }
-    const definition = Object.freeze({
-        ...edited,
-        ...(field === 'color' ? { color: String(value).toUpperCase() } : {}),
-    }) as TaskDefinition;
+    // The type is derived again because a period edit can change it (DEC-53).
+    const definition = Object.freeze(
+        withDerivedShape({
+            ...edited,
+            ...(field === 'color'
+                ? { color: String(value).toUpperCase() }
+                : {}),
+        }),
+    );
     return { ok: true, definition };
 }
 
@@ -330,9 +345,13 @@ export function checkRemainingLimit(
         );
     }
     const remaining = remainingActivations(tcb);
+    // A sporadic task follows its listed instants, not its period (B.1.3).
     const last =
-        tcb.nextActivation +
-        (remaining > 1 ? (remaining - 1) * definition.period : 0);
+        definition.kind === 'sporadic'
+            ? definition.arrival +
+              definition.events[definition.events.length - 1]
+            : tcb.nextActivation +
+              (remaining > 1 ? (remaining - 1) * definition.period : 0);
     if (Number.isSafeInteger(last + definition.deadline)) return null;
     return `O prazo da última das ${remaining} ${remaining === 1 ? 'ativação restante' : 'ativações restantes'} da tarefa ${definition.id} ultrapassa o maior inteiro exato suportado (${Number.MAX_SAFE_INTEGER}).`;
 }
@@ -362,6 +381,66 @@ function asNetScheduled(
                   wanted.period,
               ),
           };
+}
+
+/**
+ * Why servers are not edited during a simulation (DEC-56): the budget, the
+ * periods and the requests bound to it depend on the values the run started
+ * with, and the assignment accepts a justified refusal (A.3.4). Only the color
+ * stays editable.
+ */
+const SERVER_REFUSAL =
+    'não suportado durante a simulação; altere o arquivo e recarregue';
+
+/** Refuses an edit of a server's schedule, state, inclusion or exclusion. */
+function refuseIfServer(
+    target: EditTarget,
+    taskId: TaskId,
+    what: string,
+): { ok: false; reason: string } | undefined {
+    if (target.definitions[taskId]?.kind !== 'server') return undefined;
+    return {
+        ok: false,
+        reason: `A tarefa ${taskId} é um servidor: ${what} ${SERVER_REFUSAL}. Só a cor, a suspensão e a retomada podem ser alteradas.`,
+    };
+}
+
+/**
+ * The tasks the schedulability test counts at the edit stage (B.3, DEC-59):
+ * the ones in the target that were not concluded. A concluded task never asks
+ * for the CPU again, so it leaves the sum; a task that finished its jobs but
+ * was not concluded still counts, which is the simplest reading and the safe
+ * one (it overstates the load, never understates it).
+ */
+function testedSystem(target: EditTarget): TestedSystem {
+    return {
+        algorithm: target.algorithm,
+        cpuCount: target.cpuCount,
+        tasks: Object.values(target.definitions).filter(
+            (definition) => target.taskStates[definition.id] !== 'concluded',
+        ),
+    };
+}
+
+/**
+ * Judges an edit of the running set by the schedulability test (B.3: before
+ * any task is accepted, including the ones created during the execution).
+ * `describe` words the refusal with the numbers of the test. Nothing is
+ * applied when it refuses, because the whole edit is refused (atomicity).
+ */
+function refuseIfUnschedulable(
+    before: EditTarget,
+    after: EditTarget,
+    describe: (
+        verdict: SchedulabilityVerdict,
+        algorithm: AlgorithmId,
+        cpuCount: number,
+    ) => string,
+): { ok: false; reason: string } | undefined {
+    const verdict = judgeChange(testedSystem(before), testedSystem(after));
+    if (verdict.accepted) return undefined;
+    const text = describe(verdict, after.algorithm, after.cpuCount);
+    return { ok: false, reason: text.charAt(0).toUpperCase() + text.slice(1) };
 }
 
 /** Refuses an identifier that is not an integer or names no task. */
@@ -397,6 +476,12 @@ function editableTask(
     | { ok: true; tcb: DeepReadonly<TaskControlBlock> } {
     const unknown = refuseUnknownTask(target, taskId);
     if (unknown !== undefined) return unknown;
+    const server = refuseIfServer(
+        target,
+        taskId,
+        'alterar ingresso, duração, período ou prazo é',
+    );
+    if (server !== undefined) return server;
     const concluded = refuseIfConcluded(context, taskId, target);
     if (concluded !== undefined) return concluded;
     const live = context.state.tasks.find((t) => t.definition.id === taskId);
@@ -508,10 +593,23 @@ function editCharacteristic(
         checked.definition,
     );
     if (tooFar !== null) return { ok: false, reason: tooFar };
-    return {
-        ok: true,
-        target: withDefinition(target, taskId, checked.definition),
-    };
+    const next = withDefinition(target, taskId, checked.definition);
+    // Only the duration enters the utilization; the deadline does not (DEC-54).
+    if (field === 'duration') {
+        const unschedulable = refuseIfUnschedulable(
+            target,
+            next,
+            (verdict, algorithm, cpuCount) =>
+                schedulabilityEditRefusalMessage(
+                    `a mudança da duração da tarefa ${taskId}`,
+                    verdict,
+                    algorithm,
+                    cpuCount,
+                ),
+        );
+        if (unschedulable !== undefined) return unschedulable;
+    }
+    return { ok: true, target: next };
 }
 
 /** Accepted transitions, including identity edits, from DEC-37. */
@@ -554,10 +652,12 @@ function hasFinished(
 
 /**
  * Includes a task (DEC-46): the arrival must not be in the past, the period
- * defaults to 15 and zero is refused, a missing color is picked by the
- * engine, and every other rule of DEC-10 is judged by `validateConfig` over
- * the tasks as the earlier items left them, so the new task is checked
- * against all others, concluded ones included.
+ * defaults to 15, 0 makes it aperiodic and a negative one sporadic with its
+ * list of instants (DEC-59), a missing color is picked by the engine, and every
+ * other rule of DEC-10 is judged by `validateConfig` over the tasks as the
+ * earlier items left them, so the new task is checked against all others,
+ * concluded ones included. A server ID is refused (DEC-56), and the new task
+ * must pass the schedulability test over the set in force (B.3, DEC-59).
  */
 function includeTask(
     target: EditTarget,
@@ -576,8 +676,20 @@ function includeTask(
             `O ingresso deve ser maior ou igual ao instante atual (${clock}); valor recebido: ${input.arrival}.`,
         );
     }
-    if (input.period === 0) {
-        reasons.push('O período deve ser maior que zero; valor recebido: 0.');
+    if (typeof input.id === 'string' && serverKindOf(input.id) !== null) {
+        reasons.push(
+            `O id ${input.id} é de um servidor (BS, PS, DS ou SS seguido de número); incluir servidor é ${SERVER_REFUSAL}.`,
+        );
+    }
+    const listedPeriod =
+        input.period === undefined ? DEFAULT_TASK_PERIOD : input.period;
+    if (
+        (input.rawEvents ?? '') !== '' &&
+        !(typeof listedPeriod === 'number' && listedPeriod < 0)
+    ) {
+        reasons.push(
+            `A lista de instantes só vale para tarefa esporádica (período negativo); valor recebido: ${String(input.rawEvents)}.`,
+        );
     }
     // A typed ID that is not valid text still goes to `validateConfig` below,
     // which refuses it with the reason; only a valid one can be a reuse.
@@ -600,7 +712,7 @@ function includeTask(
         );
     }
     const known = liveDefinitions(target, context);
-    const definition: TaskDefinition = {
+    const definition: TaskInput = {
         id,
         color:
             input.color === undefined
@@ -613,7 +725,7 @@ function includeTask(
         duration: input.duration as number,
         period: input.period === undefined ? DEFAULT_TASK_PERIOD : input.period,
         deadline: input.deadline as number,
-        rawEvents: '',
+        rawEvents: input.rawEvents ?? '',
     };
     const tasks = [...known, definition];
     const result = validateConfig({
@@ -643,15 +755,26 @@ function includeTask(
         );
     }
     const included = result.config.tasks[tasks.length - 1];
-    return {
-        ok: true,
-        target: {
-            ...target,
-            usedTaskIds: [...target.usedTaskIds, included.id],
-            definitions: { ...target.definitions, [included.id]: included },
-            taskStates: { ...target.taskStates, [included.id]: 'ready' },
-        },
+    const next: EditTarget = {
+        ...target,
+        usedTaskIds: [...target.usedTaskIds, included.id],
+        definitions: { ...target.definitions, [included.id]: included },
+        taskStates: { ...target.taskStates, [included.id]: 'ready' },
     };
+    const unschedulable = refuseIfUnschedulable(
+        target,
+        next,
+        (verdict, algorithm, cpuCount) =>
+            schedulabilityRefusalMessage(
+                included.id,
+                verdict,
+                algorithm,
+                cpuCount,
+                included.kind === 'server',
+            ),
+    );
+    if (unschedulable !== undefined) return unschedulable;
+    return { ok: true, target: next };
 }
 
 /**
@@ -669,6 +792,8 @@ function excludeTask(
 ): ItemResult {
     const unknown = refuseUnknownTask(target, item.taskId);
     if (unknown !== undefined) return unknown;
+    const server = refuseIfServer(target, item.taskId, 'excluir servidor é');
+    if (server !== undefined) return server;
     const tcb = context.state.tasks.find(
         (t) => t.definition.id === item.taskId,
     );
@@ -699,6 +824,32 @@ const HANDLERS: Handlers = {
             item.period === target.definitions[item.taskId].period,
         );
         if (earlier !== undefined) return earlier;
+        // The sign of the period is the task's type (DEC-53), and the engine
+        // does not turn a periodic task into an aperiodic or sporadic one, or
+        // the reverse, while running; the period of a non-periodic task has no
+        // meaning to edit. Such a change is refused with the reason (DEC-59).
+        const current = target.definitions[item.taskId];
+        if (
+            Number.isSafeInteger(item.period) &&
+            item.period !== current.period
+        ) {
+            if (current.kind !== 'periodic') {
+                const sporadicInterval =
+                    current.kind === 'sporadic' && item.period < 0;
+                return {
+                    ok: false,
+                    reason: sporadicInterval
+                        ? `A tarefa ${item.taskId} é esporádica: o intervalo mínimo define os instantes dela; alterá-lo é ${SERVER_REFUSAL}.`
+                        : `A tarefa ${item.taskId} é ${current.kind === 'sporadic' ? 'esporádica' : 'aperiódica'}: o período dela define o tipo e mudar o tipo da tarefa é ${SERVER_REFUSAL}.`,
+                };
+            }
+            if (item.period < 1) {
+                return {
+                    ok: false,
+                    reason: `O campo periodo deve ser um número inteiro maior ou igual a 1; valor recebido: ${item.period}. Período 0 ou negativo mudaria a tarefa para aperiódica ou esporádica, e mudar o tipo da tarefa é ${SERVER_REFUSAL}.`,
+                };
+            }
+        }
         const checked = checkTaskField(
             target,
             context,
@@ -707,14 +858,6 @@ const HANDLERS: Handlers = {
             item.period,
         );
         if (!checked.ok) return checked;
-        // validateConfig accepts 0 (aperiodic, a file concern); Projeto A does
-        // not run aperiodic tasks (DEC-29), so the edit stage refuses it.
-        if (checked.definition.period < 1) {
-            return {
-                ok: false,
-                reason: `O campo periodo deve ser um número inteiro maior ou igual a 1; valor recebido: ${checked.definition.period}.`,
-            };
-        }
         const next = withDefinition(target, item.taskId, checked.definition);
         // The new period only reaches activations not yet made; with none left
         // it changes the RM priority alone, so there is nothing to bound.
@@ -725,6 +868,18 @@ const HANDLERS: Handlers = {
             );
             if (tooFar !== null) return { ok: false, reason: tooFar };
         }
+        const unschedulable = refuseIfUnschedulable(
+            target,
+            next,
+            (verdict, algorithm, cpuCount) =>
+                schedulabilityEditRefusalMessage(
+                    `a mudança do período da tarefa ${item.taskId}`,
+                    verdict,
+                    algorithm,
+                    cpuCount,
+                ),
+        );
+        if (unschedulable !== undefined) return unschedulable;
         return { ok: true, target: next };
     },
     taskArrival: (target, item, context) => {
@@ -826,6 +981,21 @@ const HANDLERS: Handlers = {
             };
         }
         const previous = target.taskStates[item.taskId];
+        // A server may be suspended or resumed like a task (#184), but forcing
+        // or concluding it would end its budget and strand its requests, so
+        // those two are refused (DEC-56). Re-sending the state in force is a
+        // no-op either way.
+        if (
+            (item.state === 'forced' || item.state === 'concluded') &&
+            item.state !== previous
+        ) {
+            const server = refuseIfServer(
+                target,
+                item.taskId,
+                'forçar ou concluir servidor é',
+            );
+            if (server !== undefined) return server;
+        }
         if (!TRANSITIONS[previous].includes(item.state)) {
             return {
                 ok: false,
@@ -899,7 +1069,20 @@ const HANDLERS: Handlers = {
                 reason: `Não é possível reduzir para ${checked.value} ${checked.value === 1 ? 'CPU' : 'CPUs'}: há ${count} tarefas forçadas.`,
             };
         }
-        return { ok: true, target: { ...target, cpuCount: checked.value } };
+        const next = { ...target, cpuCount: checked.value };
+        const unschedulable = refuseIfUnschedulable(
+            target,
+            next,
+            (verdict, algorithm, cpus) =>
+                schedulabilityEditRefusalMessage(
+                    'a mudança do número de CPUs',
+                    verdict,
+                    algorithm,
+                    cpus,
+                ),
+        );
+        if (unschedulable !== undefined) return unschedulable;
+        return { ok: true, target: next };
     },
     algorithm: (target, item, context) => {
         const checked = checkSystemField(
@@ -915,7 +1098,20 @@ const HANDLERS: Handlers = {
                 reason: `Nenhuma política de escalonamento está registrada para o algoritmo ${checked.value}.`,
             };
         }
-        return { ok: true, target: { ...target, algorithm: checked.value } };
+        const next = { ...target, algorithm: checked.value };
+        const unschedulable = refuseIfUnschedulable(
+            target,
+            next,
+            (verdict, algorithm, cpuCount) =>
+                schedulabilityEditRefusalMessage(
+                    'a troca do algoritmo',
+                    verdict,
+                    algorithm,
+                    cpuCount,
+                ),
+        );
+        if (unschedulable !== undefined) return unschedulable;
+        return { ok: true, target: next };
     },
     quantum: (target, item, context) => {
         const checked = checkSystemField(

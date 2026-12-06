@@ -21,6 +21,7 @@ function job(
         color: 'F0E0D0',
         state: 'ready',
         deadlineMissed: false,
+        servedBy: null,
         ...overrides,
     };
 }
@@ -62,6 +63,15 @@ function data(overrides: Partial<SystemData> = {}): SystemData {
         ],
         ready: [job('2', 0)],
         pending: [job('3', 1, { state: 'ready', deadlineMissed: true })],
+        hasServers: false,
+        servers: [],
+        queue: [],
+        schedulability: {
+            utilization: 0.5,
+            ceiling: 0.828,
+            algorithm: 'RM',
+            cpuCount: 1,
+        },
         ...overrides,
     };
 }

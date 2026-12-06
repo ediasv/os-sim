@@ -13,8 +13,9 @@ import { DRAW_SEED } from './draw';
 import { DEFAULT_POLICIES, rmPolicy } from './policies';
 import type { PolicyDecision, PolicyView, SchedulingPolicy } from './policy';
 import { Simulator } from './simulator';
+import { withDerivedShape } from './taskKind';
 
-const periodicTask: TaskDefinition = {
+const periodicTask: TaskDefinition = withDerivedShape({
     id: '1',
     color: 'F0E0D0',
     arrival: 1,
@@ -22,7 +23,7 @@ const periodicTask: TaskDefinition = {
     period: 3,
     deadline: 2,
     rawEvents: '',
-};
+});
 
 const firstAvailable: SchedulingPolicy = {
     select: (view) => ({
@@ -106,7 +107,7 @@ function task(
     color: string,
     fields: Pick<TaskDefinition, 'arrival' | 'duration' | 'deadline'>,
 ): TaskDefinition {
-    return { id, color, period: 0, rawEvents: '', ...fields };
+    return withDerivedShape({ id, color, period: 0, rawEvents: '', ...fields });
 }
 
 function run(sim: Simulator, ticks: number): void {
@@ -278,6 +279,7 @@ describe('Simulator', () => {
             state: 'completed',
             completedAt: 3,
             deadlineMissed: false,
+            servedBy: null,
         });
         expect(
             sim
@@ -392,6 +394,7 @@ describe('Simulator', () => {
             executed: 0,
             completedAt: null,
             deadlineMissed: false,
+            servedBy: null,
         };
 
         // Snapshot 0 already dispatches (DEC-11): task 1 runs, task 2 waits.
@@ -449,6 +452,7 @@ describe('Simulator', () => {
             state: 'running',
             completedAt: null,
             deadlineMissed: false,
+            servedBy: null,
         });
     });
 
@@ -541,9 +545,27 @@ describe('Simulator', () => {
             completedAt: 3,
         });
         expect(snapshot.executions).toEqual([
-            { cpuId: 1, job: { taskId: '1', index: 0 }, start: 0, end: 1 },
-            { cpuId: 1, job: { taskId: '2', index: 0 }, start: 1, end: 2 },
-            { cpuId: 1, job: { taskId: '1', index: 0 }, start: 2, end: 3 },
+            {
+                cpuId: 1,
+                job: { taskId: '1', index: 0 },
+                start: 0,
+                end: 1,
+                server: null,
+            },
+            {
+                cpuId: 1,
+                job: { taskId: '2', index: 0 },
+                start: 1,
+                end: 2,
+                server: null,
+            },
+            {
+                cpuId: 1,
+                job: { taskId: '1', index: 0 },
+                start: 2,
+                end: 3,
+                server: null,
+            },
         ]);
         expect(
             snapshot.events.filter((event) => event.kind === 'preemption'),
@@ -616,9 +638,16 @@ describe('Simulator', () => {
             state: 'completed',
             completedAt: 3,
             deadlineMissed: false,
+            servedBy: null,
         });
         expect(snapshot.executions).toEqual([
-            { cpuId: 1, job: { taskId: '1', index: 0 }, start: 2, end: 3 },
+            {
+                cpuId: 1,
+                job: { taskId: '1', index: 0 },
+                start: 2,
+                end: 3,
+                server: null,
+            },
         ]);
         expect(snapshot.cpus[0]).toMatchObject({
             running: null,
@@ -656,8 +685,20 @@ describe('Simulator', () => {
         expectConsistent(sim);
         sim.tick();
         expect(sim.getLatestSnapshot().executions).toEqual([
-            { cpuId: 1, job: { taskId: '1', index: 0 }, start: 2, end: 3 },
-            { cpuId: 1, job: { taskId: '2', index: 0 }, start: 5, end: 6 },
+            {
+                cpuId: 1,
+                job: { taskId: '1', index: 0 },
+                start: 2,
+                end: 3,
+                server: null,
+            },
+            {
+                cpuId: 1,
+                job: { taskId: '2', index: 0 },
+                start: 5,
+                end: 6,
+                server: null,
+            },
         ]);
         expectConsistent(sim);
     });
@@ -863,7 +904,13 @@ describe('Simulator', () => {
             completedAt: 1,
         });
         expect(snapshot.executions).toEqual([
-            { cpuId: 1, job: { taskId: '1', index: 0 }, start: 0, end: 1 },
+            {
+                cpuId: 1,
+                job: { taskId: '1', index: 0 },
+                start: 0,
+                end: 1,
+                server: null,
+            },
         ]);
         expect(
             snapshot.events.filter((event) => event.kind === 'completion'),
@@ -941,8 +988,8 @@ describe('Simulator', () => {
                 ...DEFAULT_CONFIG,
                 cpuCount: 2,
                 tasks: [
-                    { ...base, id: '1', color: 'F0E0D0' },
-                    { ...base, id: '2', color: 'AABBCC' },
+                    withDerivedShape({ ...base, id: '1', color: 'F0E0D0' }),
+                    withDerivedShape({ ...base, id: '2', color: 'AABBCC' }),
                 ],
             },
             {
@@ -977,8 +1024,20 @@ describe('Simulator', () => {
             snapshot.events.filter((event) => event.kind === 'preemption'),
         ).toEqual([]);
         expect(snapshot.executions).toEqual([
-            { cpuId: 1, job: { taskId: '1', index: 0 }, start: 0, end: 3 },
-            { cpuId: 2, job: { taskId: '2', index: 0 }, start: 0, end: 3 },
+            {
+                cpuId: 1,
+                job: { taskId: '1', index: 0 },
+                start: 0,
+                end: 3,
+                server: null,
+            },
+            {
+                cpuId: 2,
+                job: { taskId: '2', index: 0 },
+                start: 0,
+                end: 3,
+                server: null,
+            },
         ]);
     });
 
@@ -998,9 +1057,9 @@ describe('Simulator', () => {
                 ...DEFAULT_CONFIG,
                 cpuCount: 2,
                 tasks: [
-                    { ...base, id: '1', color: 'F0E0D0' },
-                    { ...base, id: '2', color: 'AABBCC' },
-                    { ...base, id: '3', color: '112233' },
+                    withDerivedShape({ ...base, id: '1', color: 'F0E0D0' }),
+                    withDerivedShape({ ...base, id: '2', color: 'AABBCC' }),
+                    withDerivedShape({ ...base, id: '3', color: '112233' }),
                 ],
             },
             {
@@ -1030,10 +1089,10 @@ describe('Simulator', () => {
 
         const snapshot = sim.getLatestSnapshot();
         expect(snapshot.executions).toEqual([
-            { cpuId: 1, job: j1, start: 0, end: 1 },
-            { cpuId: 2, job: j2, start: 0, end: 2 },
-            { cpuId: 1, job: j3, start: 1, end: 3 },
-            { cpuId: 2, job: j1, start: 2, end: 3 },
+            { cpuId: 1, job: j1, start: 0, end: 1, server: null },
+            { cpuId: 2, job: j2, start: 0, end: 2, server: null },
+            { cpuId: 1, job: j3, start: 1, end: 3, server: null },
+            { cpuId: 2, job: j1, start: 2, end: 3, server: null },
         ]);
         expect(
             snapshot.events.filter((event) => event.kind === 'preemption'),
@@ -1069,22 +1128,22 @@ describe('Simulator', () => {
                 ...DEFAULT_CONFIG,
                 cpuCount: 2,
                 tasks: [
-                    {
+                    withDerivedShape({
                         ...base,
                         id: '1',
                         color: 'F0E0D0',
                         arrival: 0,
                         duration: 4,
                         deadline: 10,
-                    },
-                    {
+                    }),
+                    withDerivedShape({
                         ...base,
                         id: '2',
                         color: 'AABBCC',
                         arrival: 2,
                         duration: 1,
                         deadline: 5,
-                    },
+                    }),
                 ],
             },
             firstAvailable,
@@ -1165,12 +1224,14 @@ describe('Simulator', () => {
                 job: { taskId: '1', index: k },
                 start: 2 * k,
                 end: 2 * k + 2,
+                server: null,
             })),
         );
         for (const job of snapshot.tasks[0].jobs) {
             expect(job).toMatchObject({
                 state: 'completed',
                 deadlineMissed: false,
+                servedBy: null,
             });
         }
         expect(
@@ -1197,20 +1258,20 @@ describe('Simulator', () => {
             {
                 ...DEFAULT_CONFIG,
                 tasks: [
-                    {
+                    withDerivedShape({
                         ...base,
                         id: '1',
                         color: 'F0E0D0',
                         duration: 3,
                         deadline: 10,
-                    },
-                    {
+                    }),
+                    withDerivedShape({
                         ...base,
                         id: '2',
                         color: 'AABBCC',
                         duration: 1,
                         deadline: 1,
-                    },
+                    }),
                 ],
             },
             firstAvailable,
@@ -1337,30 +1398,30 @@ describe('Simulator', () => {
                 tasks: [
                     // Listed first: logging job by job (rejected in DEC-22)
                     // would put its miss before task 2's completion.
-                    {
+                    withDerivedShape({
                         ...base,
                         id: '1',
                         color: 'F0E0D0',
                         arrival: 0,
                         duration: 1,
                         deadline: 2,
-                    },
-                    {
+                    }),
+                    withDerivedShape({
                         ...base,
                         id: '2',
                         color: 'AABBCC',
                         arrival: 0,
                         duration: 2,
                         deadline: 10,
-                    },
-                    {
+                    }),
+                    withDerivedShape({
                         ...base,
                         id: '3',
                         color: '112233',
                         arrival: 2,
                         duration: 1,
                         deadline: 10,
-                    },
+                    }),
                 ],
             },
             {
@@ -1461,8 +1522,8 @@ describe('Simulator quantum (#14)', () => {
         ).toBe(1);
         const snapshot = sim.getLatestSnapshot();
         expect(snapshot.executions).toEqual([
-            { cpuId: 1, job: J, start: 0, end: 4 },
-            { cpuId: 1, job: K, start: 4, end: 6 },
+            { cpuId: 1, job: J, start: 0, end: 4, server: null },
+            { cpuId: 1, job: K, start: 4, end: 6, server: null },
         ]);
         expect(eventsOf(sim, 'quantum-expired')).toEqual([
             { kind: 'quantum-expired', time: 2, cpuId: 1, job: J },
@@ -1524,10 +1585,10 @@ describe('Simulator quantum (#14)', () => {
         ]);
         // C's reselection at 3 does not split its interval.
         expect(snapshot.executions).toEqual([
-            { cpuId: 1, job: A, start: 0, end: 1 },
-            { cpuId: 2, job: B, start: 0, end: 2 },
-            { cpuId: 1, job: C, start: 1, end: 4 },
-            { cpuId: 2, job: A, start: 2, end: 4 },
+            { cpuId: 1, job: A, start: 0, end: 1, server: null },
+            { cpuId: 2, job: B, start: 0, end: 2, server: null },
+            { cpuId: 1, job: C, start: 1, end: 4, server: null },
+            { cpuId: 2, job: A, start: 2, end: 4, server: null },
         ]);
         expect(snapshot.cpus).toMatchObject([
             { id: 1, running: C, sliceElapsed: 1 },
@@ -1579,6 +1640,7 @@ describe('Simulator quantum (#14)', () => {
             completedAt: 7,
             absoluteDeadline: 20,
             deadlineMissed: false,
+            servedBy: null,
         });
     });
 
@@ -1604,7 +1666,7 @@ describe('Simulator quantum (#14)', () => {
             eventsOf(sim, 'quantum-expired').map((event) => event.time),
         ).toEqual([1, 2]);
         expect(sim.getLatestSnapshot().executions).toEqual([
-            { cpuId: 1, job: J, start: 0, end: 3 },
+            { cpuId: 1, job: J, start: 0, end: 3, server: null },
         ]);
         expect(eventsOf(sim, 'preemption')).toEqual([]);
     });
@@ -1796,12 +1858,12 @@ describe('Simulator boundaries, overlap and multiple CPUs (#16)', () => {
 
         const snapshot = sim.getLatestSnapshot();
         expect(snapshot.executions).toEqual([
-            { cpuId: 1, job: ref('1'), start: 0, end: 2 },
-            { cpuId: 2, job: ref('2'), start: 0, end: 2 },
-            { cpuId: 1, job: ref('3'), start: 2, end: 3 },
-            { cpuId: 2, job: ref('4'), start: 2, end: 3 },
-            { cpuId: 1, job: ref('2'), start: 3, end: 5 },
-            { cpuId: 2, job: ref('5'), start: 4, end: 5 },
+            { cpuId: 1, job: ref('1'), start: 0, end: 2, server: null },
+            { cpuId: 2, job: ref('2'), start: 0, end: 2, server: null },
+            { cpuId: 1, job: ref('3'), start: 2, end: 3, server: null },
+            { cpuId: 2, job: ref('4'), start: 2, end: 3, server: null },
+            { cpuId: 1, job: ref('2'), start: 3, end: 5, server: null },
+            { cpuId: 2, job: ref('5'), start: 4, end: 5, server: null },
         ]);
         expect(snapshot.tasks.map((tcb) => tcb.jobs[0])).toMatchObject([
             { completedAt: 2, deadlineMissed: false },
@@ -1884,8 +1946,8 @@ describe('Simulator boundaries, overlap and multiple CPUs (#16)', () => {
             state: 'ready',
         });
         expect(snapshot.executions).toEqual([
-            { cpuId: 1, job: first, start: 0, end: 3 },
-            { cpuId: 1, job: second, start: 3, end: 4 },
+            { cpuId: 1, job: first, start: 0, end: 3, server: null },
+            { cpuId: 1, job: second, start: 3, end: 4, server: null },
         ]);
         expect(summarizeCpuOff(snapshot)[1]).toEqual({
             cpuId: 2,
@@ -1917,7 +1979,13 @@ describe('Simulator boundaries, overlap and multiple CPUs (#16)', () => {
             { kind: 'completion', time: 3, job: { taskId: '1', index: 0 } },
         ]);
         expect(sim.getLatestSnapshot().executions).toEqual([
-            { cpuId: 1, job: { taskId: '1', index: 0 }, start: 0, end: 3 },
+            {
+                cpuId: 1,
+                job: { taskId: '1', index: 0 },
+                start: 0,
+                end: 3,
+                server: null,
+            },
         ]);
     });
 });
@@ -1957,6 +2025,7 @@ describe('Simulator draws (#20)', () => {
             job: draw.winner,
             start: 0,
             end: 2,
+            server: null,
         });
     });
 
@@ -2129,7 +2198,7 @@ describe('policy source', () => {
         cpuCount: 1,
         quantum: 5,
         tasks: [
-            {
+            withDerivedShape({
                 id: '1',
                 color: 'F0E0D0',
                 arrival: 0,
@@ -2137,8 +2206,8 @@ describe('policy source', () => {
                 period: 10,
                 deadline: 3,
                 rawEvents: '',
-            },
-            {
+            }),
+            withDerivedShape({
                 id: '2',
                 color: 'AABBCC',
                 arrival: 0,
@@ -2146,7 +2215,7 @@ describe('policy source', () => {
                 period: 5,
                 deadline: 5,
                 rawEvents: '',
-            },
+            }),
         ],
     };
 

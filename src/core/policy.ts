@@ -11,9 +11,23 @@ import type {
     JobRef,
     SimulationState,
     TaskDefinition,
+    TaskId,
 } from './domain';
 import { freezeCopy } from './helpers/freezeCopy';
 import { key } from './helpers/key';
+
+/**
+ * The priority a server lends to a request it offers (DEC-56). The engine
+ * resolves it into plain numbers, so a policy ranks by them without knowing
+ * any server type (A.4.2): `period` is what RM reads and `absoluteDeadline`
+ * what EDF reads. A background server lends `Infinity` in both, which ranks
+ * below every periodic task whatever the algorithm.
+ */
+export interface ServerPriority {
+    readonly taskId: TaskId;
+    readonly period: number;
+    readonly absoluteDeadline: number;
+}
 
 /** One eligible job offered to the policy, with what RM, EDF and the tie-breaks read (A.4.3). */
 export interface PolicyCandidate {
@@ -30,6 +44,12 @@ export interface PolicyCandidate {
      * stage, when `previousCpu` is null (DEC-18, DEC-40).
      */
     readonly wasRunning: boolean;
+    /**
+     * Set when the job is a request offered by a server: the policy ranks it
+     * by this priority instead of the job's own period or deadline. The A.4.3
+     * tie-breaks still read the job itself (DEC-56).
+     */
+    readonly server?: ServerPriority;
 }
 
 /** Everything a policy may read when choosing; a deep-frozen copy, never live state. */
@@ -164,12 +184,14 @@ export function selectedRefs(decision: PolicyDecision): JobRef[] {
  * interrupted, is suspended or appears twice, since a policy could only make
  * a wrong choice from it. `cpuCount` is the number of CPUs left to the policy
  * after forced jobs took theirs (DEC-43); `eligible` must already exclude
- * those jobs.
+ * those jobs. `serverOf` names the server that offers a request, when one
+ * does (DEC-56).
  */
 export function buildPolicyView(
     state: DeepReadonly<SimulationState>,
     eligible: readonly JobRef[],
     cpuCount = state.config.cpuCount,
+    serverOf: (ref: JobRef) => ServerPriority | undefined = () => undefined,
 ): PolicyView {
     const previouslyRunning = new Set(
         state.executions
@@ -203,11 +225,13 @@ export function buildPolicyView(
         const owner = state.cpus.find(
             (cpu) => cpu.running !== null && key(cpu.running) === id,
         );
+        const server = serverOf(ref);
         return {
             job,
             task: tcb.definition,
             previousCpu: owner?.id ?? null,
             wasRunning: previouslyRunning.has(id),
+            ...(server === undefined ? {} : { server }),
         };
     });
     return freezeCopy({
