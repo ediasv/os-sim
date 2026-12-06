@@ -1,7 +1,7 @@
 /**
  * Cenario publicado pelo professor na defesa do Projeto A (EDF preemptivo,
  * quantum 2, 1 CPU, utilizacao ~1,02): o arquivo real de `demoConfigs/` e
- * carregado e simulado. A escala esperada foi calculada fora do motor, tick a
+ * analisado e simulado. A escala esperada foi calculada fora do motor, tick a
  * tick, pelas regras do enunciado e das decisoes (EDF pelo prazo absoluto do
  * job; desempate de A.4.3 conforme DEC-16/DEC-18; so o job mais antigo
  * incompleto de cada tarefa e elegivel, DEC-02; no maximo dez jobs por
@@ -13,7 +13,8 @@ import { assert, describe, expect, it } from 'vitest';
 import { findInconsistencies } from '../core/consistency';
 import { createSimulator } from '../core/createSimulator';
 import type { JobRef, SimulationEvent } from '../core/domain';
-import { loadConfig } from '../core/loadConfig';
+import { requireValidConfig } from '../core/config';
+import { parseConfig } from '../core/parser';
 
 const FILE = fileURLToPath(
     new URL('../../demoConfigs/12-edf-prazos-professor.txt', import.meta.url),
@@ -23,6 +24,7 @@ const ref = (taskId: string, index: number): JobRef => ({ taskId, index });
 const slice = (taskId: string, index: number, start: number, end: number) => ({
     cpuId: 1,
     job: ref(taskId, index),
+    server: null,
     start,
     end,
 });
@@ -37,12 +39,15 @@ const done = (
 });
 
 describe('professor: EDF, quantum 2, 1 CPU, U ~ 1,02', () => {
-    const result = loadConfig(readFileSync(FILE, 'utf8'));
-    assert(result.ok, `deve carregar: ${JSON.stringify(result)}`);
-    const sim = createSimulator(result.config);
+    // Sem o teste de escalonabilidade do carregador (DEC-54): com U ~ 1,02 ele
+    // recusaria t05, e o que se confere aqui e o motor sob essa sobrecarga.
+    const parsed = parseConfig(readFileSync(FILE, 'utf8'));
+    assert(parsed.ok, `deve analisar: ${JSON.stringify(parsed)}`);
+    const config = requireValidConfig(parsed.config);
+    const sim = createSimulator(config);
     while (
         sim.getLatestSnapshot().events.filter((e) => e.kind === 'task-finished')
-            .length < result.config.tasks.length
+            .length < config.tasks.length
     ) {
         expect(sim.getLatestSnapshot().clock).toBeLessThan(2000);
         sim.tick();

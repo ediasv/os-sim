@@ -2,18 +2,31 @@ import { validateConfig, type ConfigIssue } from '../../../core/config';
 import {
     DEFAULT_TASK_PERIOD,
     type SystemConfig,
-    type TaskDefinition,
+    type TaskInput,
     type TaskId,
 } from '../../../core/domain';
+import {
+    admitTask,
+    judgeChange,
+    schedulabilityEditRefusalMessage,
+    schedulabilityRefusalMessage,
+} from '../../../core/schedulability';
 import { sameTaskId, suggestTaskId } from '../../../core/taskId';
+
+/** The core's refusal text starts in lowercase because the loader prefixes it. */
+function sentence(text: string): string {
+    return text.charAt(0).toUpperCase() + text.slice(1);
+}
 
 /**
  * Edits of the configuration being prepared (#36, FE-03, FE-11). Every edit
  * builds the candidate configuration and lets the core's `validateConfig`
  * accept or reject it, so limits and reasons are the core's (DEC-10); a
  * rejected edit returns the issues and the caller keeps the previous draft.
- * The one rule decided here is DEC-29 item 3: a period typed by the user must
- * be above zero, because the core still accepts zero as aperiodic.
+ * The task form follows the loader's rules (DEC-53, DEC-54): period 0 makes the
+ * task aperiodic, a negative one sporadic with its list of instants, and the
+ * schedulability test refuses a task, or a system change, that would pass the
+ * ceiling, with the core's own wording.
  */
 
 /** System fields as typed; `algorithm` stays text so the core judges it. */
@@ -31,6 +44,8 @@ export interface TaskValues {
     readonly duration: number;
     readonly period: number;
     readonly deadline: number;
+    /** Arrival instants of a sporadic task; an edit that omits it keeps the stored list. */
+    readonly rawEvents?: string;
 }
 
 export type DraftResult =
@@ -85,7 +100,29 @@ export function applySystem(
     config: SystemConfig,
     values: SystemValues,
 ): DraftResult {
-    return validateConfig({ ...config, ...values });
+    const result = validateConfig({ ...config, ...values });
+    if (!result.ok) return result;
+    const verdict = judgeChange(config, result.config);
+    if (verdict.accepted) return result;
+    const field =
+        result.config.algorithm !== config.algorithm ? 'algorithm' : 'cpuCount';
+    return {
+        ok: false,
+        issues: [
+            {
+                field,
+                combined: true,
+                message: sentence(
+                    schedulabilityEditRefusalMessage(
+                        'a alteração do sistema',
+                        verdict,
+                        result.config.algorithm,
+                        result.config.cpuCount,
+                    ),
+                ),
+            },
+        ],
+    };
 }
 
 /**
@@ -101,10 +138,10 @@ export function saveTask(
         replacing === null
             ? config.tasks.length
             : config.tasks.findIndex((task) => sameTaskId(task.id, replacing));
-    const previous = config.tasks[index] as TaskDefinition | undefined;
-    const task: TaskDefinition = {
+    const previous = config.tasks[index] as TaskInput | undefined;
+    const task: TaskInput = {
         ...values,
-        rawEvents: previous?.rawEvents ?? '',
+        rawEvents: values.rawEvents ?? previous?.rawEvents ?? '',
     };
     const tasks =
         previous === undefined
@@ -114,19 +151,31 @@ export function saveTask(
               );
 
     const result = validateConfig({ ...config, tasks });
-    if (values.period === 0) {
-        const zero: ConfigIssue = {
-            field: 'period',
-            taskIndex: index,
-            message:
-                'Toda tarefa precisa de período maior que zero; valor recebido: 0.',
-        };
-        return {
-            ok: false,
-            issues: [...(result.ok ? [] : result.issues), zero],
-        };
-    }
-    return result;
+    if (!result.ok) return result;
+    // Same test as the loader, over the other tasks (B.3).
+    const accepted = result.config.tasks.filter((_, i) => i !== index);
+    const candidate = result.config.tasks[index];
+    const verdict = admitTask(
+        accepted,
+        candidate,
+        result.config.algorithm,
+        result.config.cpuCount,
+    );
+    if (verdict.accepted) return result;
+    const refused: ConfigIssue = {
+        field: 'duration',
+        taskIndex: index,
+        combined: true,
+        message: sentence(
+            schedulabilityRefusalMessage(
+                candidate.id,
+                verdict,
+                result.config.algorithm,
+                result.config.cpuCount,
+            ),
+        ),
+    };
+    return { ok: false, issues: [refused] };
 }
 
 export function removeTask(config: SystemConfig, id: TaskId): SystemConfig {

@@ -6,6 +6,7 @@
  * (`restoreState`, REQ-04).
  */
 import type {
+    ServerState,
     Job,
     SimulationSnapshot,
     SimulationState,
@@ -13,7 +14,9 @@ import type {
     TaskControlBlock,
     TaskDefinition,
 } from './domain';
+import { firstActivation } from './activation';
 import { DRAW_SEED } from './draw';
+import { createServerState } from './servers';
 import { freezeCopy } from './helpers/freezeCopy';
 
 /**
@@ -41,7 +44,8 @@ export function createInitialState(config: SystemConfig): SimulationState {
 
 /**
  * The only place a new TCB is created: ready, no jobs, first activation at
- * the arrival (initial state and inclusion, DEC-46). `restoreState` only
+ * the arrival, or null for a server (initial state and inclusion, DEC-46,
+ * DEC-53); a server also gets its budget state (DEC-56). `restoreState` only
  * rebuilds TCBs from a snapshot, and `editableTask` creates a provisional one
  * to validate an included task before it is applied.
  */
@@ -50,7 +54,8 @@ export function createTcb(definition: TaskDefinition): TaskControlBlock {
         definition,
         status: 'ready',
         jobs: [],
-        nextActivation: definition.arrival,
+        nextActivation: firstActivation(definition),
+        server: createServerState(definition),
     };
 }
 
@@ -92,6 +97,8 @@ export function restoreState(snapshot: SimulationSnapshot): SimulationState {
             status: tcb.status,
             jobs: thaw(tcb.jobs) as Job[],
             nextActivation: tcb.nextActivation,
+            server:
+                tcb.server === null ? null : (thaw(tcb.server) as ServerState),
         })),
     };
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createSimulator } from '../../../core/createSimulator';
 import type { SimulationSnapshot, SystemConfig } from '../../../core/domain';
 import { buildGanttModel, isFinalSnapshot } from './ganttModel';
+import { withDerivedShape } from '../../../core/taskKind';
 
 function task(
     id: string,
@@ -10,7 +11,15 @@ function task(
     period: number,
     deadline = period,
 ) {
-    return { id, color, arrival: 0, duration, period, deadline, rawEvents: '' };
+    return withDerivedShape({
+        id,
+        color,
+        arrival: 0,
+        duration,
+        period,
+        deadline,
+        rawEvents: '',
+    });
 }
 
 function run(config: SystemConfig, ticks: number): SimulationSnapshot {

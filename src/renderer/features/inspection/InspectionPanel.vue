@@ -111,6 +111,8 @@ function selectJob(job: JobRef): void {
             :jobs="selectedJobs"
             :selected-job-ref="selectedJobRef"
             :inspected-tick="data.inspectedTick"
+            :kind="selectedTask?.definition.kind"
+            :has-servers="data.hasServers"
             @select="selectJob"
         />
     </section>

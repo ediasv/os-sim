@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG, type Job, type TaskDefinition } from './domain';
 import { findEligibleJobs } from './eligibility';
 import { createInitialState } from './snapshot';
+import { withDerivedShape } from './taskKind';
 
-const task: TaskDefinition = {
+const task: TaskDefinition = withDerivedShape({
     id: '1',
     color: 'F0E0D0',
     arrival: 0,
@@ -11,7 +12,7 @@ const task: TaskDefinition = {
     period: 3,
     deadline: 2,
     rawEvents: '',
-};
+});
 
 function job(index: number, state: Job['state'], taskId = '1'): Job {
     return {
@@ -24,6 +25,7 @@ function job(index: number, state: Job['state'], taskId = '1'): Job {
         state,
         completedAt: state === 'completed' ? index + 1 : null,
         deadlineMissed: false,
+        servedBy: null,
     };
 }
 

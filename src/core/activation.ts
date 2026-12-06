@@ -8,10 +8,28 @@
 import {
     maxJobs,
     type DeepReadonly,
+    type TaskDefinition,
     type Job,
     type SimulationState,
     type TaskControlBlock,
 } from './domain';
+
+/**
+ * Tick of the first activation: the arrival, moved by the first listed instant
+ * for a sporadic task (B.1.3); null for a server, which never activates a job
+ * itself (DEC-53).
+ */
+export function firstActivation(
+    definition: Pick<
+        DeepReadonly<TaskDefinition>,
+        'kind' | 'events' | 'arrival'
+    >,
+): number | null {
+    if (maxJobs(definition) === 0) return null;
+    return definition.kind === 'sporadic'
+        ? definition.arrival + definition.events[0]
+        : definition.arrival;
+}
 
 /** Adds every activation due at the current clock, for all tasks. */
 export function activateDueJobs(state: SimulationState): void {
@@ -40,12 +58,18 @@ export function activateTask(
             taskId: definition.id,
             index: tcb.jobs.length,
             activation,
-            absoluteDeadline: activation + definition.deadline,
+            // Deadline 0 means "no deadline" (DEC-53): an infinite deadline
+            // never counts as missed and sorts after every finite one in EDF.
+            absoluteDeadline:
+                definition.deadline === 0
+                    ? Number.POSITIVE_INFINITY
+                    : activation + definition.deadline,
             duration: definition.duration,
             executed: 0,
             state: 'ready',
             completedAt: null,
             deadlineMissed: false,
+            servedBy: null,
         };
         tcb.jobs.push(job);
         state.events.push({
@@ -53,16 +77,20 @@ export function activateTask(
             time: activation,
             job: { taskId: job.taskId, index: job.index },
         });
+        // A sporadic task follows its listed instants; the others, the period.
         tcb.nextActivation =
             tcb.jobs.length === maxJobs(definition)
                 ? null
-                : activation + definition.period;
+                : definition.kind === 'sporadic'
+                  ? definition.arrival + definition.events[tcb.jobs.length]
+                  : activation + definition.period;
     }
 }
 
 /**
- * The next activation after the period of a task changes (DEC-37). Periods are
- * at least 1 in Projeto A (DEC-29), so there is no aperiodic case. Before the
+ * The next activation after the period of a periodic task changes (DEC-37).
+ * Only periodic tasks reach it: the edit stage refuses a period that would
+ * change the task's type (DEC-53). Before the
  * first activation the calendar still starts at the arrival of the definition;
  * afterwards it continues one new period after the last activation, but never
  * in the past: an overdue value becomes `clock`, so the task gets one
@@ -74,8 +102,8 @@ export function rescheduleNextActivation(
     clock: number,
     newPeriod: number,
 ): number | null {
-    if (tcb.jobs.length === 0) return tcb.definition.arrival;
-    if (tcb.jobs.length >= maxJobs({ period: newPeriod })) return null;
+    if (tcb.jobs.length === 0) return firstActivation(tcb.definition);
+    if (tcb.jobs.length >= maxJobs(tcb.definition)) return null;
     const lastActivation = tcb.jobs[tcb.jobs.length - 1].activation;
     return Math.max(lastActivation + newPeriod, clock);
 }

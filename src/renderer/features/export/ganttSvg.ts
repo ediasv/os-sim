@@ -37,6 +37,10 @@ import {
     jobLabel,
     LEGEND_MARKERS,
     MARKER_TEXT,
+    serverRunLabels,
+    serverRunTitle,
+    sliceLabels,
+    sliceTitle,
     type MarkerKind,
 } from '../gantt/ganttModel';
 import { taskFill as fill, textOn } from '../gantt/colors';
@@ -258,7 +262,30 @@ export function buildGanttSvg(
 
     const final = model.final;
     // Hatch patterns exist only when the history draws the states that use them.
+    // Each server gets a hatch in its own color (a stripe of the text color
+    // over it), so the server bar reads as "the server" and not as a task.
+    const serverHatchIds = new Map<TaskId, string>(
+        order
+            .filter((lane) => lane.serverRuns.length > 0)
+            .map((lane, i) => [lane.id, `server-hatch-${i}`]),
+    );
+    const serverHatch = (id: string, color: string): string =>
+        `<pattern id="${id}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="6" height="6" fill="${fill(color)}"/><rect width="2" height="6" fill="${textOn(color)}" fill-opacity="0.4"/></pattern>`;
+    const serverHatchDefs =
+        order
+            .filter((lane) => serverHatchIds.has(lane.id))
+            .map((lane) =>
+                serverHatch(serverHatchIds.get(lane.id)!, lane.color),
+            )
+            .join('') +
+        (serverHatchIds.size > 0
+            ? serverHatch(
+                  'legend-server-hatch',
+                  order.find((lane) => serverHatchIds.has(lane.id))!.color,
+              )
+            : '');
     const hatchDefs =
+        serverHatchDefs +
         (model.extraLegend.includes('suspended')
             ? `<pattern id="suspended-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="${SUSPENDED_FILL}"/><rect width="2" height="6" fill="${THEME.textSecondary}"/></pattern>`
             : '') +
@@ -267,6 +294,7 @@ export function buildGanttSvg(
             : '');
     const sample = order.at(-1)?.color;
     const sampleColor = sample === undefined ? THEME.accent : fill(sample);
+    const sampleText = sample === undefined ? '#ffffff' : textOn(sample);
     const heading = `os-sim${options.fileName ? ` — ${options.fileName}` : ''}`;
     const meta = [
         snapshot.config.algorithm,
@@ -347,18 +375,43 @@ export function buildGanttSvg(
         }
         for (const slice of lane.running) {
             const w = (slice.end - slice.start) * TICK - 2;
-            const full = `CPU ${slice.cpuId} · ${jobLabel(slice.job)}`;
-            const short = `CPU ${slice.cpuId}`;
             // The longest label that fits; the title carries it otherwise.
-            const label = [full, short].find(
+            const label = sliceLabels(slice).find(
                 (text) => textWidth(text, 9) * 1.15 + 12 <= w,
             );
+            // A request served by a server gets a thick dashed border in the
+            // text color (B.4); one competing directly stays solid.
+            const served =
+                slice.server === null
+                    ? ''
+                    : `<rect data-served-by="${escapeXml(slice.server)}" x="${tx(slice.start) + 2.5}" y="${top + BAR_TOP + 1.5}" width="${w - 3}" height="${BAR_HEIGHT - 3}" rx="3" fill="none" stroke="${textOn(lane.color)}" stroke-width="2.5" stroke-dasharray="5 3"/>`;
             out.push(
-                `<g data-state="running"><rect x="${tx(slice.start) + 1}" y="${top + BAR_TOP}" width="${w}" height="${BAR_HEIGHT}" rx="4" fill="${color}"><title>Execução: tarefa ${escapeXml(id)} ${jobLabel(slice.job)} na CPU ${slice.cpuId}, [${slice.start}, ${slice.end})</title></rect>`,
+                `<g data-state="running"><rect x="${tx(slice.start) + 1}" y="${top + BAR_TOP}" width="${w}" height="${BAR_HEIGHT}" rx="4" fill="${color}"><title>${escapeXml(sliceTitle(slice))}</title></rect>${served}`,
                 label === undefined
                     ? ''
                     : clippedText(
                           tx(slice.start) + 1,
+                          top,
+                          w,
+                          label,
+                          textOn(lane.color),
+                      ),
+                '</g>',
+            );
+        }
+        // A server shows no jobs of its own: its bar is the time it serves
+        // requests, hatched in its color, with the CPUs in use.
+        for (const run of lane.serverRuns) {
+            const w = (run.end - run.start) * TICK - 2;
+            const label = serverRunLabels(run).find(
+                (text) => textWidth(text, 9) * 1.15 + 12 <= w,
+            );
+            out.push(
+                `<g data-state="server-run"><rect x="${tx(run.start) + 1}" y="${top + BAR_TOP}" width="${w}" height="${BAR_HEIGHT}" rx="4" fill="url(#${serverHatchIds.get(id)})" stroke="${color}"><title>${escapeXml(serverRunTitle(id, run))}</title></rect>`,
+                label === undefined
+                    ? ''
+                    : clippedText(
+                          tx(run.start) + 1,
                           top,
                           w,
                           label,
@@ -458,6 +511,10 @@ export function buildGanttSvg(
             glyph = `<rect x="${gx}" y="${gy + 1.5}" width="12" height="12" rx="3" fill="${sampleColor}"/>`;
         } else if (item.key === 'suspended') {
             glyph = `<rect x="${gx + 0.5}" y="${gy + 2}" width="11" height="11" rx="3" fill="url(#suspended-hatch)" stroke="${THEME.border}"/>`;
+        } else if (item.key === 'server-run') {
+            glyph = `<rect x="${gx + 0.5}" y="${gy + 2}" width="11" height="11" rx="3" fill="url(#legend-server-hatch)" stroke="${sampleColor}"/>`;
+        } else if (item.key === 'served') {
+            glyph = `<rect x="${gx}" y="${gy + 1.5}" width="12" height="12" rx="3" fill="${sampleColor}"/><rect x="${gx + 2}" y="${gy + 3.5}" width="8" height="8" rx="2" fill="none" stroke="${sampleText}" stroke-width="1.5" stroke-dasharray="2.5 1.5"/>`;
         } else if (item.key === 'forced') {
             glyph = `<rect x="${gx + 0.75}" y="${gy + 2.25}" width="10.5" height="10.5" rx="3" fill="none" stroke="${sampleColor}" stroke-width="1.5"/><rect x="${gx + 1}" y="${gy + 9.5}" width="10" height="3" rx="1.5" fill="${THEME.warning}"/>`;
         } else if (item.key === 'cpu-absent') {

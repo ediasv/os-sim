@@ -6,13 +6,14 @@ import type { SchedulingPolicy } from '../../core/policy';
 import { Simulator } from '../../core/simulator';
 import { currentError, dismissError } from '../errors';
 import { useSimulation } from './useSimulation';
+import { withDerivedShape } from '../../core/taskKind';
 
 const oneTask: SystemConfig = {
     algorithm: 'RM',
     quantum: 5,
     cpuCount: 1,
     tasks: [
-        {
+        withDerivedShape({
             id: '1',
             color: 'F0E0D0',
             arrival: 0,
@@ -20,7 +21,7 @@ const oneTask: SystemConfig = {
             period: 5,
             deadline: 5,
             rawEvents: '',
-        },
+        }),
     ],
 };
 
@@ -69,7 +70,13 @@ describe('useSimulation', () => {
         sim.load(oneTask);
         expect(sim.tick()).toEqual({ ok: true });
         expect(sim.view.value.executions).toEqual([
-            { cpuId: 1, job: { taskId: '1', index: 0 }, start: 0, end: 1 },
+            {
+                cpuId: 1,
+                job: { taskId: '1', index: 0 },
+                start: 0,
+                end: 1,
+                server: null,
+            },
         ]);
     });
 
@@ -135,7 +142,13 @@ describe('useSimulation', () => {
         // The next tick extends this interval to [0, 2) in the live state.
         expect(second.clock).toBe(1);
         expect(second.executions).toEqual([
-            { cpuId: 1, job: { taskId: '1', index: 0 }, start: 0, end: 1 },
+            {
+                cpuId: 1,
+                job: { taskId: '1', index: 0 },
+                start: 0,
+                end: 1,
+                server: null,
+            },
         ]);
         expect(view.value.executions[0].end).toBe(2);
         expect(Object.isFrozen(first)).toBe(true);

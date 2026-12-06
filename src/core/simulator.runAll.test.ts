@@ -9,20 +9,22 @@ import { findInconsistencies } from './consistency';
 import { rmPolicy } from './policies';
 import { SimulationRefusal } from './refusal';
 import { Simulator } from './simulator';
+import { withDerivedShape } from './taskKind';
 
 const task = (
     id = '1',
     changes: Partial<TaskDefinition> = {},
-): TaskDefinition => ({
-    id,
-    color: id === '1' ? '112233' : '445566',
-    arrival: 0,
-    duration: 2,
-    period: 4,
-    deadline: 4,
-    rawEvents: '',
-    ...changes,
-});
+): TaskDefinition =>
+    withDerivedShape({
+        id,
+        color: id === '1' ? '112233' : '445566',
+        arrival: 0,
+        duration: 2,
+        period: 4,
+        deadline: 4,
+        rawEvents: '',
+        ...changes,
+    });
 const configOf = (
     tasks: TaskDefinition[],
     changes: Partial<SystemConfig> = {},

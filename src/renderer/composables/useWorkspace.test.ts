@@ -253,19 +253,40 @@ describe('useWorkspace', () => {
         expect(workspace.taskCount.value).toBe(2);
     });
 
-    it('loads a file with a missing period and warns per task, apart from errors (DEC-29)', async () => {
-        const workspace = await prepared('RM;5;1\n1;FFFFFF;0;2;0;20\n');
+    it('loads a file, refuses the task that fails the schedulability test and warns apart from errors (DEC-54)', async () => {
+        const workspace = await prepared(
+            'RM;5;1\n1;FFFFFF;0;3;4;4\n2;000001;0;2;4;4\n',
+        );
 
         expect(workspace.taskCount.value).toBe(1);
         expect(workspace.notices.value).toHaveLength(1);
         expect(workspace.notices.value[0]).toMatchObject({
             tone: 'warning',
-            title: 'Período padrão aplicado',
+            title: 'Avisos na carga do arquivo',
         });
         expect(workspace.notices.value[0]!.message).toMatch(
-            /^Linha 2, campo periodo.*tarefa 1/,
+            /^Linha 3, campo tarefa: a tarefa 2 foi recusada/,
         );
-        expect(workspace.config.value.tasks[0]?.period).toBe(15);
+        expect(workspace.config.value.tasks[0]?.id).toBe('1');
+    });
+
+    it('lists the ignored BS fields and the refused tasks in one readable warning, one per line', async () => {
+        const workspace = await prepared(
+            'RM;5;1\nBS1;00FF00;0;2;0;20\n1;FFFFFF;0;3;4;4\n2;000001;0;2;4;4\n',
+        );
+
+        const notice = workspace.notices.value[0]!;
+        expect(notice.tone).toBe('warning');
+        const lines = notice.message.split('\n');
+        expect(lines.some((l) => /o servidor BS1 é do tipo BS/.test(l))).toBe(
+            true,
+        );
+        expect(
+            lines.some((l) => /a tarefa 2 foi recusada.*não exato/.test(l)),
+        ).toBe(true);
+        // Every line says where it comes from, with no internal code.
+        expect(lines.every((l) => /^Linha \d+, campo /.test(l))).toBe(true);
+        expect(notice.message).not.toMatch(/DEC-\d+|bs-ignored-field/);
     });
 
     it('a refusal appears as a message and keeps the step; success clears it', async () => {
@@ -572,9 +593,9 @@ describe('useWorkspace replacing the configuration (FE-04)', () => {
         expect(workspace.config.value.algorithm).toBe('EDF');
     });
 
-    it('shows the defaulted-period warnings only once the file is accepted', async () => {
+    it('shows the load warnings only once the file is accepted', async () => {
         const workspace = await running();
-        stubFile(loaded('RM;5;1\n1;FFFFFF;0;2;0;20\n'));
+        stubFile(loaded('RM;5;1\nBS1;FFFFFF;0;2;0;20\n'));
         workspace.handle('load-config');
         await vi.waitFor(() =>
             expect(workspace.dialog.value?.kind).toBe('replace'),
@@ -584,7 +605,7 @@ describe('useWorkspace replacing the configuration (FE-04)', () => {
         workspace.confirmReplace();
 
         expect(workspace.notices.value[0]?.title).toBe(
-            'Período padrão aplicado',
+            'Avisos na carga do arquivo',
         );
     });
 });
@@ -830,16 +851,28 @@ describe('useWorkspace preparation edits (#36 part 2)', () => {
         expect(workspace.available.value.has('edit-task')).toBe(true);
     });
 
-    it('period zero is refused with its reason and nothing changes', () => {
+    it('period zero adds an aperiodic task, with no deadline', () => {
         const workspace = useWorkspace();
         workspace.handle('add-task');
 
-        const issues = workspace.saveTask(task({ period: 0 }));
+        const issues = workspace.saveTask(task({ period: 0, deadline: 0 }));
+
+        expect(issues).toEqual([]);
+        expect(workspace.taskCount.value).toBe(1);
+    });
+
+    it('a task that fails the schedulability test is refused and nothing changes', () => {
+        const workspace = useWorkspace();
+        workspace.handle('add-task');
+
+        const issues = workspace.saveTask(
+            task({ duration: 20, period: 10, deadline: 10 }),
+        );
 
         expect(issues).toEqual([
             expect.objectContaining({
-                field: 'period',
-                message: expect.stringContaining('maior que zero'),
+                field: 'duration',
+                message: expect.stringContaining('teste de escalonabilidade'),
             }),
         ]);
         expect(workspace.taskCount.value).toBe(0);

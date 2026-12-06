@@ -11,6 +11,7 @@ import type { SystemConfig } from '../core/domain';
 import { loadConfig, type ConfigLoadResult } from '../core/loadConfig';
 import type { ConfigFileResult } from '../shared/configFile';
 import { MAX_CONFIG_BYTES, openConfigFile, readConfigFile } from './configFile';
+import { withDerivedShape } from '../core/taskKind';
 
 const CANONICAL = 'EDF;3;2\n1;ABCDEF;0;2;5;7\n2;00FF00;1;1;4;4;ML1:3;MU1:4\n';
 
@@ -19,7 +20,7 @@ const EXPECTED: SystemConfig = {
     quantum: 3,
     cpuCount: 2,
     tasks: [
-        {
+        withDerivedShape({
             id: '1',
             color: 'ABCDEF',
             arrival: 0,
@@ -27,8 +28,8 @@ const EXPECTED: SystemConfig = {
             period: 5,
             deadline: 7,
             rawEvents: '',
-        },
-        {
+        }),
+        withDerivedShape({
             id: '2',
             color: '00FF00',
             arrival: 1,
@@ -36,7 +37,7 @@ const EXPECTED: SystemConfig = {
             period: 4,
             deadline: 4,
             rawEvents: 'ML1:3;MU1:4',
-        },
+        }),
     ],
 };
 
@@ -110,7 +111,7 @@ describe('valid files from disk', () => {
         expect(load.warnings).toEqual([]);
     });
 
-    it('loads a task without period as the default period, with a warning', async () => {
+    it('loads a task without period as aperiodic, with no warning (DEC-53)', async () => {
         const path = await fileWith(
             'config.txt',
             CANONICAL.replace('1;ABCDEF;0;2;5;7', '1;ABCDEF;0;2;;7'),
@@ -120,17 +121,9 @@ describe('valid files from disk', () => {
 
         expect(load?.ok).toBe(true);
         if (!load?.ok) return;
-        expect(load.config.tasks[0].period).toBe(15);
-        expect(load.warnings).toHaveLength(1);
-        expect(load.warnings[0]).toMatchObject({
-            line: 2,
-            field: 'periodo',
-            value: null,
-            origin: 'default-period',
-            taskId: '1',
-            message:
-                'Linha 2, campo periodo: toda tarefa precisa de período maior que zero; a tarefa 1 usará o período padrão de 15 ticks.',
-        });
+        expect(load.config.tasks[0].period).toBe(0);
+        expect(load.config.tasks[0].kind).toBe('aperiodic');
+        expect(load.warnings).toEqual([]);
     });
 
     it('keeps an event list with content exactly as written', async () => {
@@ -268,7 +261,7 @@ describe('invalid files from disk', () => {
             'last deadline beyond the exact range',
             'RM;5;1\n1;FFFFFF;9007199254740990;1;0;5',
             { line: 2, field: 'prazo', value: null, origin: 'core' },
-            'Linha 2, campo prazo: O prazo da última ativação (ingresso + 9 × periodo + prazo) ultrapassa o maior inteiro exato suportado (9007199254740991).',
+            'Linha 2, campo prazo: O prazo da última ativação (ingresso + prazo) ultrapassa o maior inteiro exato suportado (9007199254740991).',
         ],
     ])('reports %s', async (_label, text, expected, message) => {
         const path = await fileWith('config.txt', text);

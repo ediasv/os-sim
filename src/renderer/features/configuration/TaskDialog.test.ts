@@ -69,9 +69,63 @@ describe('TaskDialog', () => {
                     duration: 3,
                     period: 20,
                     deadline: 9,
+                    rawEvents: '',
                 },
             ],
         ]);
+    });
+
+    it('shows the list of instants only while the period is negative and sends it then', async () => {
+        const wrapper = mount(TaskDialog, { props: base });
+        expect(wrapper.text()).not.toContain('Instantes de chegada');
+
+        await field(wrapper, 'Período').setValue('-4');
+        await field(wrapper, 'Prazo relativo').setValue('0');
+        await field(wrapper, 'Instantes de chegada').setValue(' 0, 5 ');
+        await button(wrapper, 'Aplicar')!.trigger('click');
+
+        const [[values]] = wrapper.emitted('apply') as [
+            [{ period: number; deadline: number; rawEvents: string }],
+        ];
+        expect(values).toMatchObject({
+            period: -4,
+            deadline: 0,
+            rawEvents: '0, 5',
+        });
+
+        await field(wrapper, 'Período').setValue('0');
+        expect(wrapper.text()).not.toContain('Instantes de chegada');
+        await button(wrapper, 'Aplicar')!.trigger('click');
+        expect(wrapper.emitted('apply')![1][0]).toMatchObject({
+            period: 0,
+            rawEvents: '',
+        });
+    });
+
+    it('shows the reason of the list of instants at its field', () => {
+        const issues: ConfigIssue[] = [
+            { field: 'events', taskIndex: 1, message: 'A lista é inválida.' },
+        ];
+        const wrapper = mount(TaskDialog, {
+            props: {
+                ...base,
+                initial: { ...initial, period: -4, rawEvents: '0,1' },
+                issues,
+            },
+        });
+        expect(
+            field(wrapper, 'Instantes de chegada').attributes('aria-invalid'),
+        ).toBe('true');
+        expect(field(wrapper, 'Instantes de chegada').element.value).toBe(
+            '0,1',
+        );
+    });
+
+    it('explains no deadline and the period types', () => {
+        const wrapper = mount(TaskDialog, { props: base });
+        expect(wrapper.text()).toContain('sem prazo');
+        expect(wrapper.text()).toContain('aperiódica');
+        expect(wrapper.text()).toContain('esporádica');
     });
 
     it('does not decide validity: zero and blank go to the owner as typed', async () => {

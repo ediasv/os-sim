@@ -14,6 +14,17 @@ export type AlgorithmId = 'RM' | 'EDF';
  */
 export type TaskId = string;
 
+/**
+ * What a task line is, derived once at loading (DEC-53) so the core never
+ * reinterprets the ID or the period afterwards: a server (B.2), a periodic
+ * task (period > 0), an aperiodic one (period 0, B.1.2) or a sporadic one
+ * (period < 0, B.1.3).
+ */
+export type TaskKind = 'periodic' | 'aperiodic' | 'sporadic' | 'server';
+
+/** Server types of Project B (B.2); BS is the background server. */
+export type ServerKind = 'BS' | 'PS' | 'DS' | 'SS';
+
 /** One task line of the configuration file (A.3.3), after validation. */
 export interface TaskDefinition {
     readonly id: TaskId;
@@ -23,13 +34,34 @@ export interface TaskDefinition {
     readonly arrival: number;
     /** Ticks of execution each job needs. */
     readonly duration: number;
-    /** Ticks between activations; 0 means aperiodic, activated once at arrival (DEC-09). */
+    /**
+     * Ticks between activations. 0 means aperiodic, activated once at arrival
+     * (DEC-09); a negative value means sporadic and its absolute value is the
+     * minimum interval between arrivals (B.1.3, DEC-53).
+     */
     readonly period: number;
-    /** Relative deadline, counted from each activation (REQ-08). */
+    /**
+     * Relative deadline, counted from each activation (REQ-08). 0 is accepted
+     * only for aperiodic and sporadic tasks and means "no deadline": their
+     * jobs get an infinite absolute deadline (DEC-53).
+     */
     readonly deadline: number;
-    /** Event list kept as written; Project A stores it and never runs it (A.3.3.5). */
+    /** Event list as written (A.3.3.5); only sporadic tasks run it, through `events`. */
     readonly rawEvents: string;
+    /** Derived from `id` and `period` by `deriveTaskShape` (DEC-53). */
+    readonly kind: TaskKind;
+    /** Server type when `kind` is `server`, else null. */
+    readonly serverKind: ServerKind | null;
+    /** Arrival instants of a sporadic task, relative to `arrival`; empty for the other kinds. */
+    readonly events: readonly number[];
 }
+
+/**
+ * A task line before the loader derives `kind`, `serverKind` and `events`:
+ * what the parser produces and what callers hand to `validateConfig`, which
+ * derives the rest so no caller can store a stale kind.
+ */
+export type TaskInput = Omit<TaskDefinition, 'kind' | 'serverKind' | 'events'>;
 
 /** System line of the configuration file plus its tasks. */
 export interface SystemConfig {
@@ -50,18 +82,33 @@ export const DEFAULT_CONFIG: SystemConfig = Object.freeze({
 });
 
 /**
- * Period given to a task loaded with a missing or zero period in Project A
- * (DEC-29). Applied only at the loading boundary: the core still accepts 0 as
- * aperiodic (DEC-09, DEC-17), which Project B keeps.
+ * Period suggested for a task created on the screen or by an edit without one
+ * (DEC-29). The file loader no longer applies it: period 0 stays 0 and the task
+ * is aperiodic (DEC-53).
  */
 export const DEFAULT_TASK_PERIOD = 15;
 
 /** A periodic task stops after this many jobs so the simulation ends (A.4.4, DEC-09). */
 export const MAX_PERIODIC_JOBS = 10;
 
-/** How many jobs a task generates in total: 10 if periodic, 1 if aperiodic (DEC-09). */
-export function maxJobs(definition: Pick<TaskDefinition, 'period'>): number {
-    return definition.period > 0 ? MAX_PERIODIC_JOBS : 1;
+/**
+ * How many jobs a task generates in total: 10 if periodic, 1 if aperiodic
+ * (DEC-09), one per listed instant if sporadic and none if a server, whose
+ * budget is spent by the requests it serves (DEC-53).
+ */
+export function maxJobs(
+    definition: Pick<TaskDefinition, 'kind' | 'events'>,
+): number {
+    switch (definition.kind) {
+        case 'periodic':
+            return MAX_PERIODIC_JOBS;
+        case 'aperiodic':
+            return 1;
+        case 'sporadic':
+            return definition.events.length;
+        case 'server':
+            return 0;
+    }
 }
 
 /** Identifies one job: its task and its activation index (0-based). */
@@ -88,7 +135,10 @@ export type JobState =
 export interface Job extends JobRef {
     /** Tick at which this job was activated. */
     activation: number;
-    /** activation + relative deadline; waiting or suspension never pauses it (REQ-08). */
+    /**
+     * activation + relative deadline; waiting or suspension never pauses it
+     * (REQ-08). `Infinity` when the task has no deadline (deadline 0, DEC-53).
+     */
     absoluteDeadline: number;
     /** Ticks this job needs, copied from the definition at activation (DEC-37). */
     duration: number;
@@ -99,10 +149,49 @@ export interface Job extends JobRef {
     completedAt: number | null;
     /** Set once when the deadline passes with work left; the job keeps running (DEC-04). */
     deadlineMissed: boolean;
+    /**
+     * Server that serves this request, set the first time a server offers it
+     * and the policy runs it; it stays until the job ends (B.1.1, DEC-56).
+     * Always null for jobs of periodic tasks and when no server exists.
+     */
+    servedBy: TaskId | null;
 }
 
 /** User-selected task state; independent from the current job (DEC-37, DEC-43). */
 export type TaskStatus = 'ready' | 'forced' | 'suspended' | 'concluded';
+
+/**
+ * Budget state of a server (A.1.3: it lives in the server's own TCB, DEC-56).
+ * BS keeps `capacity` 0 and no period: it has neither (B.2). PS and DS start
+ * with no period running, `nextReplenishment` at the arrival, and at each
+ * period start the capacity returns to the duration. SS starts with a full
+ * capacity and gets back what it spent through `replenishments` (DEC-57).
+ */
+export interface ServerState {
+    /** Units still available in the current period; one is spent per tick a request of this server executes. */
+    capacity: number;
+    /** Start of the current period, or null before the first one. */
+    periodStart: number | null;
+    /** `periodStart` plus the relative deadline: the priority EDF reads (DEC-56). */
+    periodDeadline: number | null;
+    /**
+     * Start of the next period; null for BS. PS and DS get the capacity back
+     * then; in an SS it only moves the priority period (DEC-57).
+     */
+    nextReplenishment: number | null;
+    /** SS only: capacity still to come back, in time order; empty for the other servers (DEC-57). */
+    replenishments: PendingReplenishment[];
+    /** SS only: tick the active interval began, or null when none is active (DEC-57). */
+    activeSince: number | null;
+    /** SS only: units spent in the active interval, scheduled when it ends (DEC-57). */
+    activeConsumed: number;
+}
+
+/** Capacity an SS gets back at `time`, the consumption of one active interval (DEC-57). */
+export interface PendingReplenishment {
+    time: number;
+    amount: number;
+}
 
 /**
  * Task Control Block: the single structure holding a task's characteristics,
@@ -116,6 +205,8 @@ export interface TaskControlBlock {
     jobs: Job[];
     /** Tick of the next due activation; null once the task reached `maxJobs` (DEC-37). */
     nextActivation: number | null;
+    /** Budget of a server task (DEC-56); null for every other kind. */
+    server: ServerState | null;
 }
 
 /** One logical CPU. Ids run from 1 to cpuCount so they read naturally in the UI. */
@@ -135,6 +226,8 @@ export interface ExecutionSlice {
     readonly job: JobRef;
     readonly start: number;
     readonly end: number;
+    /** Server that served the request during this slice, or null (Gantt, DEC-56). */
+    readonly server: TaskId | null;
 }
 
 /**
@@ -203,6 +296,28 @@ export type SimulationEvent =
           readonly interrupted: readonly JobRef[];
           readonly time: number;
           readonly taskId: TaskId;
+      }
+    | {
+          /**
+           * A PS or DS period began and its capacity returned to the duration,
+           * or an SS got back what an active interval spent; `capacity` is
+           * the value afterwards (DEC-56, DEC-57).
+           */
+          readonly kind: 'capacity-replenished';
+          readonly time: number;
+          readonly taskId: TaskId;
+          readonly capacity: number;
+      }
+    | {
+          /**
+           * A server ran out of capacity: `spent` when requests used it up,
+           * `discarded` when a polling server found nothing to serve and gave
+           * the rest up until its next period (DEC-56).
+           */
+          readonly kind: 'capacity-exhausted';
+          readonly time: number;
+          readonly taskId: TaskId;
+          readonly reason: 'spent' | 'discarded';
       }
     | {
           readonly kind: 'cpu-off';

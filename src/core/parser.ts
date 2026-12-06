@@ -4,7 +4,7 @@ import {
     type ConfigInput,
     type FileFieldLabel,
 } from './config';
-import type { TaskDefinition } from './domain';
+import type { TaskInput } from './domain';
 
 const HEADER_FIELDS = [
     'algorithm',
@@ -21,8 +21,8 @@ const TASK_FIELDS = [
     'deadline',
 ] as const satisfies readonly ConfigField[];
 
-/** Optional last task field; kept as text, so it has no core field (A.3.3.5). */
-const EVENTS_LABEL = 'lista_eventos';
+/** Optional last task field, kept as written; only sporadic tasks read it (A.3.3.5, B.1.3). */
+const EVENTS_LABEL = FILE_LABELS.events;
 
 const HEADER_FORMAT = HEADER_FIELDS.map((field) => FILE_LABELS[field]).join(
     ';',
@@ -36,7 +36,11 @@ const TASK_FORMAT = [
 export type ConfigParseField = FileFieldLabel | 'cabecalho' | 'tarefa';
 
 /** Origin of a diagnostic exposed by the configuration load boundary. */
-export type ConfigDiagnosticOrigin = 'syntax' | 'core' | 'default-period';
+export type ConfigDiagnosticOrigin =
+    | 'syntax'
+    | 'core'
+    | 'bs-ignored-field'
+    | 'schedulability';
 
 /** Whether `value` is an actual field value or intentionally absent. */
 export type ConfigDiagnosticValueKind = 'received' | 'missing' | 'combined';
@@ -135,7 +139,7 @@ export function analyzeConfig(text: string): ConfigAnalysis {
         header = parseHeader(headerLine, issues);
     }
 
-    const tasks: TaskDefinition[] = [];
+    const tasks: TaskInput[] = [];
     const taskLineNumbers: number[] = [];
     const taskTexts: ConfigFieldTexts[] = [];
 
@@ -255,7 +259,7 @@ function parseHeader(
 }
 
 interface ParsedTask {
-    readonly task: TaskDefinition;
+    readonly task: TaskInput;
     readonly texts: ConfigFieldTexts;
 }
 
@@ -280,8 +284,8 @@ function parseTask(
 
     TASK_FIELDS.forEach((field, index) => {
         // DEC-10, DEC-31: an empty period in its own position equals zero;
-        // a line that ends before it still reports the missing field. The
-        // default period with a warning belongs to loading (DEC-29, #89).
+        // a line that ends before it still reports the missing field. Period
+        // 0 then stays 0: the task is aperiodic (DEC-53, revokes DEC-29).
         if (field === 'period' && fields[index] === '') {
             numbers.period = 0;
             return;
@@ -327,7 +331,11 @@ function parseTask(
     }
     return {
         task: { id, color, arrival, duration, period, deadline, rawEvents },
-        texts: textsOf(TASK_FIELDS, fields),
+        texts: {
+            ...textsOf(TASK_FIELDS, fields),
+            // Absent when empty, so a core issue on it reads as a missing value.
+            ...(rawEvents === '' ? {} : { events: rawEvents }),
+        },
     };
 }
 
@@ -395,7 +403,8 @@ function stripOptionalFinalSemicolon(text: string): string {
 const DECIMAL_NUMERAL = /^[+-]?\d+(?:\.\d+)?$/;
 
 function parseNumber(value: string): number | null {
-    return DECIMAL_NUMERAL.test(value) ? Number(value) : null;
+    // `+ 0` turns a written "-0" into 0, so a zero period reads as zero.
+    return DECIMAL_NUMERAL.test(value) ? Number(value) + 0 : null;
 }
 
 function addIssue(

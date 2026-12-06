@@ -10,18 +10,20 @@ import type { SchedulingPolicy } from './policy';
 import { rmPolicy } from './policies';
 import { SimulationRefusal } from './refusal';
 import { Simulator } from './simulator';
+import { withDerivedShape } from './taskKind';
 
 // Residual ties recur, so the draw state and tie-break events change along
 // the run: reusing a step must keep them exactly as recorded (DEC-06).
-const tied = (id: string, color: string): TaskDefinition => ({
-    id,
-    color,
-    arrival: 0,
-    duration: 1,
-    period: 4,
-    deadline: 4,
-    rawEvents: '',
-});
+const tied = (id: string, color: string): TaskDefinition =>
+    withDerivedShape({
+        id,
+        color,
+        arrival: 0,
+        duration: 1,
+        period: 4,
+        deadline: 4,
+        rawEvents: '',
+    });
 const config: SystemConfig = {
     ...DEFAULT_CONFIG,
     cpuCount: 1,

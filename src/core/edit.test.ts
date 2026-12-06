@@ -10,11 +10,12 @@ import {
 } from './edit';
 import { EditRefusal, SimulationRefusal } from './refusal';
 import { createInitialState } from './snapshot';
+import { withDerivedShape } from './taskKind';
 
 const config: SystemConfig = validateConfigOrThrow({
     ...DEFAULT_CONFIG,
     tasks: [
-        {
+        withDerivedShape({
             id: '1',
             color: 'F0E0D0',
             arrival: 0,
@@ -22,7 +23,7 @@ const config: SystemConfig = validateConfigOrThrow({
             period: 5,
             deadline: 5,
             rawEvents: '',
-        },
+        }),
     ],
 });
 
@@ -230,6 +231,7 @@ describe('edit net change', () => {
             state: 'ready' as const,
             completedAt: null,
             deadlineMissed: false,
+            servedBy: null,
         });
         const before = readTarget(state);
         const definitions = Object.fromEntries(
@@ -337,6 +339,7 @@ describe('CPU count edit', () => {
             state: 'running' as const,
             completedAt: null,
             deadlineMissed: false,
+            servedBy: null,
         };
         const completed = {
             ...running,
@@ -732,7 +735,7 @@ describe('task duration and deadline edit', () => {
     const fixture = (task: Partial<(typeof config.tasks)[number]> = {}) => {
         const state = createInitialState({
             ...config,
-            tasks: [{ ...config.tasks[0], ...task }],
+            tasks: [withDerivedShape({ ...config.tasks[0], ...task })],
         });
         return { state, baseline: state, hasPolicy: both };
     };
@@ -751,6 +754,7 @@ describe('task duration and deadline edit', () => {
                 state: 'ready',
                 completedAt: null,
                 deadlineMissed: false,
+                servedBy: null,
             });
         }
         tcb.nextActivation = count === 10 ? null : count * period;
@@ -769,13 +773,13 @@ describe('task duration and deadline edit', () => {
         const base = readTarget(context.state);
         const result = foldEdit(
             base,
-            [duration('1', 7), deadline('1', 9)],
+            [duration('1', 4), deadline('1', 9)],
             context,
         );
         expect(result).toMatchObject({ ok: true });
         if (!result.ok) return;
         const edited = result.target.definitions[1];
-        expect(edited).toMatchObject({ duration: 7, deadline: 9 });
+        expect(edited).toMatchObject({ duration: 4, deadline: 9 });
         expect(Object.isFrozen(edited)).toBe(true);
         expect(base.definitions[1]).toMatchObject({ duration: 2, deadline: 5 });
     });
@@ -954,7 +958,9 @@ describe('task arrival edit', () => {
     const fixture = (task: Partial<(typeof config.tasks)[number]> = {}) => {
         const state = createInitialState({
             ...config,
-            tasks: [{ ...config.tasks[0], arrival: 5, ...task }],
+            tasks: [
+                withDerivedShape({ ...config.tasks[0], arrival: 5, ...task }),
+            ],
         });
         return { state, baseline: state, hasPolicy: both };
     };
@@ -1002,6 +1008,7 @@ describe('task arrival edit', () => {
             state: 'ready',
             completedAt: null,
             deadlineMissed: false,
+            servedBy: null,
         });
         expect(
             reasonOf(
@@ -1204,7 +1211,7 @@ describe('task period edit', () => {
     const fixture = (task: Partial<(typeof config.tasks)[number]> = {}) => {
         const state = createInitialState({
             ...config,
-            tasks: [{ ...config.tasks[0], ...task }],
+            tasks: [withDerivedShape({ ...config.tasks[0], ...task })],
         });
         return { state, baseline: state, hasPolicy: both };
     };
@@ -1223,6 +1230,7 @@ describe('task period edit', () => {
                 state: 'ready',
                 completedAt: null,
                 deadlineMissed: false,
+                servedBy: null,
             });
         }
         tcb.nextActivation = count >= 10 ? null : count * p;
@@ -1254,7 +1262,7 @@ describe('task period edit', () => {
         expect(reason).toMatch(/maior ou igual a 1/);
         expect(reason).not.toMatch(/Projeto B|DEC-/);
     });
-    it.each([-3, 2.5, Number.NaN, '3', null, undefined])(
+    it.each([2.5, Number.NaN, '3', null, undefined])(
         'refuses the invalid value %j with the validateConfig wording',
         (value) => {
             const context = fixture();
@@ -1274,6 +1282,16 @@ describe('task period edit', () => {
             );
         },
     );
+    it('refuses a negative period: changing the task type is not supported', () => {
+        const context = fixture();
+        expect(
+            reasonOf(
+                foldEdit(readTarget(context.state), [period('1', -3)], context),
+            ),
+        ).toBe(
+            'O campo periodo deve ser um número inteiro maior ou igual a 1; valor recebido: -3. Período 0 ou negativo mudaria a tarefa para aperiódica ou esporádica, e mudar o tipo da tarefa é não suportado durante a simulação; altere o arquivo e recarregue.',
+        );
+    });
     it('refuses a period whose remaining last deadline leaves the exact integers', () => {
         for (const jobs of [0, 4, 9]) {
             const context = fixture();

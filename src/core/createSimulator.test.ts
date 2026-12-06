@@ -9,6 +9,7 @@ import {
 import { type PolicyRegistry, rmPolicy } from './policies';
 import type { SchedulingPolicy } from './policy';
 import type { Simulator } from './simulator';
+import { withDerivedShape } from './taskKind';
 
 function task(
     id: string,
@@ -17,7 +18,7 @@ function task(
     period: number,
     deadline: number,
 ): TaskDefinition {
-    return {
+    return withDerivedShape({
         id,
         color: Number(id).toString(16).padStart(6, '0'),
         arrival,
@@ -25,7 +26,7 @@ function task(
         period,
         deadline,
         rawEvents: '',
-    };
+    });
 }
 
 /** Owner of CPU 1 during each of the next `ticks` ticks, as `T<id>` or `-`. */

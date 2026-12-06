@@ -7,9 +7,10 @@ import {
     type ConfigIssue,
 } from './config';
 import { DEFAULT_CONFIG, type TaskDefinition } from './domain';
+import { withDerivedShape } from './taskKind';
 
 function task(overrides: Partial<TaskDefinition> = {}): TaskDefinition {
-    return {
+    return withDerivedShape({
         id: '1',
         color: 'F0E0D0',
         arrival: 0,
@@ -18,7 +19,7 @@ function task(overrides: Partial<TaskDefinition> = {}): TaskDefinition {
         deadline: 5,
         rawEvents: '',
         ...overrides,
-    };
+    });
 }
 
 function config(overrides: Partial<ConfigInput> = {}): ConfigInput {
@@ -124,7 +125,7 @@ describe('validateConfig: task fields', () => {
     it.each([
         ['arrival', { arrival: -1 }, 'ingresso'],
         ['duration', { duration: 0 }, 'duracao'],
-        ['period', { period: -1 }, 'periodo'],
+        ['period', { period: 1.5 }, 'periodo'],
         ['deadline', { deadline: 0 }, 'prazo'],
     ] as const)(
         'rejects %s below its lower bound, naming the file field',
@@ -289,7 +290,7 @@ describe('validateConfig: result', () => {
                 quantum: 0,
                 tasks: [
                     task({ duration: 0 }),
-                    task({ id: '2', color: '000000', period: -3 }),
+                    task({ id: '2', color: '000000', period: 2.5 }),
                 ],
             }),
         );
@@ -351,5 +352,147 @@ describe('requireValidConfig', () => {
         expect((error as ConfigValidationError).issues).toEqual(
             issuesOf(input),
         );
+    });
+});
+
+describe('validateConfig: task types (DEC-53)', () => {
+    const line = (overrides: Partial<TaskDefinition>) =>
+        config({ tasks: [task(overrides)] });
+
+    it('derives and freezes kind, serverKind and events of every task', () => {
+        const result = validateConfig(
+            config({
+                tasks: [
+                    task({ id: 'a', color: '000001' }),
+                    task({ id: 'b', color: '000002', period: 0 }),
+                    task({
+                        id: 'c',
+                        color: '000003',
+                        period: -3,
+                        rawEvents: '1,5',
+                    }),
+                    task({ id: 'sS1', color: '000004' }),
+                ],
+            }),
+        );
+        if (!result.ok) throw new Error('expected a valid config');
+        expect(
+            result.config.tasks.map((t) => [t.kind, t.serverKind, t.events]),
+        ).toEqual([
+            ['periodic', null, []],
+            ['aperiodic', null, []],
+            ['sporadic', null, [1, 5]],
+            ['server', 'SS', []],
+        ]);
+        expect(Object.isFrozen(result.config.tasks[2].events)).toBe(true);
+    });
+
+    it('ignores a stale kind in the input and derives it again', () => {
+        const stale = { ...task(), period: 0 };
+        const result = validateConfig(config({ tasks: [stale] }));
+        if (!result.ok) throw new Error('expected a valid config');
+        expect(result.config.tasks[0].kind).toBe('aperiodic');
+    });
+
+    it('reports one issue, on the period, for a non-integer period with deadline 0', () => {
+        const issues = issuesOf(line({ period: 2.5, deadline: 0 }));
+        expect(issues).toHaveLength(1);
+        expect(issues[0]).toMatchObject({ field: 'period' });
+    });
+
+    describe('deadline', () => {
+        it.each([
+            ['aperiodic', { period: 0 }],
+            ['sporadic', { period: -3, rawEvents: '0,5' }],
+        ])('accepts 0 ("no deadline") for a %s task', (_name, overrides) => {
+            expect(issuesOf(line({ deadline: 0, ...overrides }))).toEqual([]);
+        });
+
+        it.each([
+            ['periodic', { period: 5 }],
+            ['server', { id: 'SS1', period: 5 }],
+        ])('still refuses deadline 0 for a %s task', (_name, overrides) => {
+            const issues = issuesOf(line({ deadline: 0, ...overrides }));
+            expect(issues).toHaveLength(1);
+            expect(issues[0]).toMatchObject({ field: 'deadline' });
+            expect(issues[0].message).toContain('maior ou igual a 1');
+        });
+
+        it('refuses a negative deadline for an aperiodic task', () => {
+            const issues = issuesOf(line({ period: 0, deadline: -1 }));
+            expect(issues[0].message).toContain('maior ou igual a 0');
+        });
+    });
+
+    describe('servers', () => {
+        it.each(['PS1', 'ds2', 'Ss3'])(
+            'requires a positive period for %s',
+            (id) => {
+                const issues = issuesOf(line({ id, period: 0 }));
+                expect(issues).toHaveLength(1);
+                expect(issues[0]).toMatchObject({ field: 'period' });
+                expect(issues[0].message).toContain('de um servidor');
+            },
+        );
+
+        it('refuses a negative period for a server rather than reading it as sporadic', () => {
+            const issues = issuesOf(line({ id: 'SS1', period: -4 }));
+            expect(issues.map((i) => i.field)).toEqual(['period']);
+        });
+
+        it('requires a capacity of at least 1', () => {
+            const issues = issuesOf(line({ id: 'PS1', duration: 0 }));
+            expect(issues.map((i) => i.field)).toEqual(['duration']);
+        });
+
+        it('accepts BS with any period and a capacity of at least 1', () => {
+            expect(issuesOf(line({ id: 'BS1', period: 0 }))).toEqual([]);
+            expect(issuesOf(line({ id: 'BS1', period: -7 }))).toEqual([]);
+        });
+
+        it('treats PS, PSa and PS1x as ordinary tasks with a period of 0', () => {
+            for (const id of ['PS', 'PSa', 'PS1x']) {
+                expect(issuesOf(line({ id, period: 0 }))).toEqual([]);
+            }
+        });
+    });
+
+    describe('sporadic events', () => {
+        it('reports an invalid list on the lista_eventos field', () => {
+            const issues = issuesOf(line({ period: -3, rawEvents: '0,2' }));
+            expect(issues).toHaveLength(1);
+            expect(issues[0]).toMatchObject({ field: 'events', taskIndex: 0 });
+            expect(issues[0].message).toBe(
+                'O campo lista_eventos é inválido (valor recebido: "0,2"): os instantes 0 e 2 distam 2, menos que o intervalo mínimo 3 (valor absoluto do período).',
+            );
+        });
+
+        it('refuses an empty list', () => {
+            const issues = issuesOf(line({ period: -3, rawEvents: '' }));
+            expect(issues[0].message).toBe(
+                'O campo lista_eventos é inválido: a lista de uma tarefa esporádica não pode ser vazia; informe ao menos um instante.',
+            );
+        });
+
+        it('does not read the list of a periodic task', () => {
+            expect(
+                issuesOf(line({ period: 5, rawEvents: 'ML1:3;MU1:4' })),
+            ).toEqual([]);
+        });
+
+        it('checks the last activation deadline against the exact range', () => {
+            const issues = issuesOf(
+                line({
+                    period: -3,
+                    arrival: Number.MAX_SAFE_INTEGER - 5,
+                    rawEvents: '0,5',
+                    deadline: 10,
+                }),
+            );
+            expect(issues[0]).toMatchObject({
+                field: 'deadline',
+                combined: true,
+            });
+        });
     });
 });

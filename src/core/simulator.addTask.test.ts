@@ -5,8 +5,9 @@ import { DEFAULT_CONFIG, type TaskDefinition } from './domain';
 import type { EditItem } from './edit';
 import { EditRefusal } from './refusal';
 import type { Simulator } from './simulator';
+import { withDerivedShape } from './taskKind';
 
-const base: TaskDefinition = {
+const base: TaskDefinition = withDerivedShape({
     id: '1',
     color: '112233',
     arrival: 0,
@@ -14,7 +15,7 @@ const base: TaskDefinition = {
     period: 5,
     deadline: 5,
     rawEvents: '',
-};
+});
 const make = (tasks: TaskDefinition[] = [base]) =>
     createSimulator({ ...DEFAULT_CONFIG, tasks });
 
@@ -22,9 +23,9 @@ type NewTask = Extract<EditItem, { kind: 'addTask' }>['task'];
 const newTask = (changes: Partial<NewTask> = {}): NewTask => ({
     color: 'ABCDEF',
     arrival: 0,
-    duration: 2,
+    duration: 1,
     deadline: 4,
-    period: 6,
+    period: 30,
     ...changes,
 });
 const add = (changes: Partial<NewTask> = {}): EditItem => ({
@@ -61,15 +62,15 @@ describe('task inclusion (DEC-46)', () => {
         expect(snapshot.tasks[1]).toMatchObject({
             status: 'ready',
             jobs: [],
-            definition: {
+            definition: withDerivedShape({
                 id: '2',
                 color: 'ABCDEF',
                 arrival: 4,
-                duration: 2,
-                period: 6,
+                duration: 1,
+                period: 30,
                 deadline: 4,
                 rawEvents: '',
-            },
+            }),
         });
         expect(snapshot.tasks[1].nextActivation).toBe(4);
         expect(snapshot.usedTaskIds).toEqual(['1', '2']);
@@ -128,14 +129,12 @@ describe('task inclusion (DEC-46)', () => {
         expect(sim.getEdits(3)).toEqual([]);
     });
 
-    it('gives the default period when none is informed and refuses zero (DEC-29)', () => {
+    it('gives the default period when none is informed (DEC-29)', () => {
         const sim = make();
         advance(sim, 1);
         const { period: _period, ...withoutPeriod } = newTask({ arrival: 1 });
         edit(sim, { kind: 'addTask', task: withoutPeriod });
         expect(sim.getCurrentSnapshot().tasks[1].definition.period).toBe(15);
-        const refused = refusal(sim, add({ period: 0, color: '010101' }));
-        expect(refused.items[0].reason).toContain('período');
         expect(ids(sim)).toEqual(['1', '2']);
     });
 
@@ -227,7 +226,10 @@ describe('task inclusion (DEC-46)', () => {
     });
 
     it('generates consecutive IDs inside one edit, after the highest used', () => {
-        const sim = make([base, { ...base, id: '7', color: '334455' }]);
+        const sim = make([
+            base,
+            { ...base, id: '7', color: '334455', period: 50, deadline: 50 },
+        ]);
         edit(sim, add({ color: '000001' }), add({ color: '000002' }));
         expect(ids(sim)).toEqual(['1', '7', '8', '9']);
         expect(sim.getCurrentSnapshot().usedTaskIds).toEqual([
@@ -364,7 +366,7 @@ describe('task inclusion (DEC-46)', () => {
             edit(sim, add({ arrival: 9 }));
             edit(sim, { kind: 'taskArrival', taskId: '2', arrival: 2 });
             expect(sim.getCurrentSnapshot().tasks[1].jobs).toHaveLength(1);
-            expect(sim.getCurrentSnapshot().tasks[1].jobs[0].duration).toBe(2);
+            expect(sim.getCurrentSnapshot().tasks[1].jobs[0].duration).toBe(1);
         });
 
         it('activates with the net definition of the tick, not the one first asked for', () => {
@@ -382,7 +384,10 @@ describe('task inclusion with a typed or suggested ID (DEC-48)', () => {
         refusal(sim, ...items).items[0].reason;
 
     it('suggests the next number when no ID is typed, past text IDs', () => {
-        const sim = make([base, { ...base, id: 'A', color: '334455' }]);
+        const sim = make([
+            base,
+            { ...base, id: 'A', color: '334455', period: 50, deadline: 50 },
+        ]);
         edit(sim, add({ color: '000001' }));
         expect(ids(sim)).toEqual(['1', 'A', '2']);
     });

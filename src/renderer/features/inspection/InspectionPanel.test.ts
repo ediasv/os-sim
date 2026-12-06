@@ -10,6 +10,7 @@ import {
     projectInspection,
     type InspectionData,
 } from './inspection';
+import { withDerivedShape } from '../../../core/taskKind';
 
 enableAutoUnmount(afterEach);
 
@@ -17,7 +18,7 @@ const data: InspectionData = {
     inspectedTick: 8,
     tasks: [
         {
-            definition: {
+            definition: withDerivedShape({
                 id: '1',
                 color: 'F0E0D0',
                 arrival: 0,
@@ -25,7 +26,7 @@ const data: InspectionData = {
                 period: 5,
                 deadline: 4,
                 rawEvents: '',
-            },
+            }),
             status: 'active',
             choice: 'ready',
             nextActivation: 10,
@@ -41,12 +42,14 @@ const data: InspectionData = {
                     completedAt: null,
                     deadlineMissed: false,
                     eligible: true,
+                    servedBy: null,
                     suspended: false,
                 },
             ],
+            server: null,
         },
         {
-            definition: {
+            definition: withDerivedShape({
                 id: '2',
                 color: 'D0E0F0',
                 arrival: 0,
@@ -54,7 +57,7 @@ const data: InspectionData = {
                 period: 0,
                 deadline: 2,
                 rawEvents: '',
-            },
+            }),
             status: 'completed',
             choice: 'ready',
             nextActivation: null,
@@ -70,9 +73,11 @@ const data: InspectionData = {
                     completedAt: 2,
                     deadlineMissed: false,
                     eligible: false,
+                    servedBy: null,
                     suspended: false,
                 },
             ],
+            server: null,
         },
     ],
     futureJobs: [
@@ -84,6 +89,7 @@ const data: InspectionData = {
         }),
     ],
     cpuOff: [],
+    hasServers: false,
 };
 
 describe('InspectionPanel', () => {
@@ -160,15 +166,16 @@ describe('InspectionPanel with edited tasks (#37, FE-09, DEC-37)', () => {
         color: string,
         duration: number,
         period: number,
-    ) => ({
-        id,
-        color,
-        arrival: 0,
-        duration,
-        period,
-        deadline: id === '3' ? 2 : id === '1' ? 3 : 10,
-        rawEvents: '',
-    });
+    ) =>
+        withDerivedShape({
+            id,
+            color,
+            arrival: 0,
+            duration,
+            period,
+            deadline: id === '3' ? 2 : id === '1' ? 3 : 10,
+            rawEvents: '',
+        });
 
     function mountEdited(
         edit: Parameters<ReturnType<typeof createSimulator>['edit']>[0],

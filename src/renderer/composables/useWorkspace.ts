@@ -334,12 +334,12 @@ export function useWorkspace() {
                 message: loaded.issues.map((issue) => issue.message).join('\n'),
             });
         }
-        // Defaulted periods never block loading (DEC-29); they are listed
-        // apart from the errors.
+        // Ignored BS fields and tasks refused by the schedulability test never
+        // block loading (DEC-53, DEC-54); they are listed apart from the errors.
         if (loaded.warnings.length > 0) {
             next.push({
                 tone: 'warning',
-                title: 'Período padrão aplicado',
+                title: 'Avisos na carga do arquivo',
                 message: loaded.warnings
                     .map((warning) => warning.message)
                     .join('\n'),
@@ -417,6 +417,7 @@ export function useWorkspace() {
                           duration: existing.duration,
                           period: existing.period,
                           deadline: existing.deadline,
+                          rawEvents: existing.rawEvents,
                       },
         };
     }

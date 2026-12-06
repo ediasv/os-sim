@@ -18,7 +18,9 @@ import type {
     SimulationEvent,
     SimulationSnapshot,
 } from '../core/domain';
+import { requireValidConfig } from '../core/config';
 import { loadConfig } from '../core/loadConfig';
+import { parseConfig } from '../core/parser';
 
 const DIR = fileURLToPath(new URL('../../demoConfigs/', import.meta.url));
 
@@ -30,9 +32,27 @@ function load(name: string) {
     return result;
 }
 
+/**
+ * The configuration as the engine would run it without the schedulability
+ * test of the loader (DEC-54). Demos 03, 07 and 12 are overload scenarios: the
+ * loader refuses their last tasks, but the engine behaviour they show (a missed
+ * deadline that keeps running) is still checked here.
+ */
+function loadUnadmitted(name: string) {
+    const parsed = parseConfig(text(name));
+    assert(parsed.ok, `${name} must parse`);
+    return requireValidConfig(parsed.config);
+}
+
 /** Runs `ticks` steps, checking consistency after each; clock ends at `ticks`. */
-function run(name: string, ticks: number): SimulationSnapshot {
-    const sim = createSimulator(load(name).config);
+function run(
+    name: string,
+    ticks: number,
+    { admit = true }: { admit?: boolean } = {},
+): SimulationSnapshot {
+    const sim = createSimulator(
+        admit ? load(name).config : loadUnadmitted(name),
+    );
     for (let step = 0; step < ticks; step++) {
         sim.tick();
         expect(
@@ -75,6 +95,7 @@ const slice = (cpuId: number, job: JobRef, start: number, end: number) => ({
     job,
     start,
     end,
+    server: null,
 });
 
 describe('demoConfigs: the directory', () => {
@@ -85,11 +106,12 @@ describe('demoConfigs: the directory', () => {
             '03-rm-figura-2-6.txt',
             '04-multi-cpu-desliga-religa.txt',
             '05-preempcao-quantum-sorteio.txt',
-            '06-aperiodica-periodo-padrao.txt',
+            '06-aperiodica-periodo-zero.txt',
             '07-sobrecarga-prazo-perdido.txt',
             '08-simulacao-longa.txt',
             '09-erros-diagnosticos.txt',
             '10-erros-sintaxe.txt',
+            '11-projeto-b-exemplo-professor.txt',
             '12-edf-prazos-professor.txt',
         ]);
     });
@@ -97,15 +119,31 @@ describe('demoConfigs: the directory', () => {
     it.each([
         '01-rm-figura-2-5.txt',
         '02-edf-figura-2-6.txt',
-        '03-rm-figura-2-6.txt',
         '04-multi-cpu-desliga-religa.txt',
         '05-preempcao-quantum-sorteio.txt',
-        '07-sobrecarga-prazo-perdido.txt',
+        '06-aperiodica-periodo-zero.txt',
         '08-simulacao-longa.txt',
-        '12-edf-prazos-professor.txt',
+        '11-projeto-b-exemplo-professor.txt',
     ])('loads %s without warnings', (name) => {
         expect(load(name).warnings).toEqual([]);
     });
+
+    it.each([
+        ['03-rm-figura-2-6.txt', ['2'], ['1']],
+        ['07-sobrecarga-prazo-perdido.txt', ['2', '3'], ['1']],
+        ['12-edf-prazos-professor.txt', ['t05'], ['t01', 't02', 't03', 't04']],
+    ])(
+        'loads %s refusing %j in the schedulability test (DEC-54)',
+        (name, refused, kept) => {
+            const result = load(name);
+
+            expect(result.warnings.map((w) => w.origin)).toEqual(
+                refused.map(() => 'schedulability'),
+            );
+            expect(result.warnings.map((w) => w.taskId)).toEqual(refused);
+            expect(result.config.tasks.map((task) => task.id)).toEqual(kept);
+        },
+    );
 });
 
 describe('01: RM, Table 2.1 / figure 2.5', () => {
@@ -151,7 +189,7 @@ describe('02 and 03: figure 2.6 under EDF and RM', () => {
     });
 
     it('03: RM misses B at t=50 and still finishes it at t=55', () => {
-        const s = run('03-rm-figura-2-6.txt', 55);
+        const s = run('03-rm-figura-2-6.txt', 55, { admit: false });
 
         expect(of(s, 'deadline-miss')).toEqual([miss(50, ref('2', 0))]);
         expect(s.executions.at(-1)).toEqual(slice(1, ref('2', 0), 50, 55));
@@ -265,72 +303,55 @@ describe('05: preemption, quantum expiry and a tie settled by the draw', () => {
     });
 });
 
-describe('06: aperiodic tasks receive the default period (DEC-29)', () => {
-    it('warns once per converted task, with line, field and value', () => {
-        const result = load('06-aperiodica-periodo-padrao.txt');
+describe('06: period 0 is aperiodic and runs below the periodic task (DEC-53)', () => {
+    it('loads tasks 1 and 2 as aperiodic, with no warning', () => {
+        const result = load('06-aperiodica-periodo-zero.txt');
 
         expect(result.config.tasks.map((task) => task.period)).toEqual([
-            15, 15, 8,
+            0, 0, 8,
         ]);
-        expect(result.warnings).toEqual([
-            {
-                line: 2,
-                field: 'periodo',
-                value: null,
-                valueKind: 'missing',
-                origin: 'default-period',
-                taskId: '1',
-                message:
-                    'Linha 2, campo periodo: toda tarefa precisa de período maior que zero; a tarefa 1 usará o período padrão de 15 ticks.',
-            },
-            {
-                line: 3,
-                field: 'periodo',
-                value: '0',
-                valueKind: 'received',
-                origin: 'default-period',
-                taskId: '2',
-                message:
-                    'Linha 3, campo periodo (valor 0): toda tarefa precisa de período maior que zero; a tarefa 2 usará o período padrão de 15 ticks.',
-            },
+        expect(result.config.tasks.map((task) => task.kind)).toEqual([
+            'aperiodic',
+            'aperiodic',
+            'periodic',
         ]);
+        expect(result.warnings).toEqual([]);
     });
 
-    it('runs the converted tasks as periodic ones, reactivating at 15 and 17', () => {
-        const s = run('06-aperiodica-periodo-padrao.txt', 21);
+    it('activates the aperiodic tasks once and runs them in the idle time of task 3', () => {
+        const s = run('06-aperiodica-periodo-zero.txt', 21);
 
         expect(of(s, 'activation')).toEqual([
             act(0, '1', 0),
             act(0, '3', 0),
             act(2, '2', 0),
             act(8, '3', 1),
-            act(15, '1', 1),
             act(16, '3', 2),
-            act(17, '2', 1),
         ]);
-        // At t=2, tasks 1 and 2 tie on RM priority and on deadline 12; the
-        // earlier activation picks task 1, so no draw happens (DEC-16).
+        // At t=2, tasks 1 and 2 tie on RM priority (both aperiodic) and on
+        // deadline 12; the earlier activation picks task 1, so no draw
+        // happens (DEC-16). Task 3 preempts task 2 at t=8 (DEC-17).
         expect(s.executions).toEqual([
             slice(1, ref('3', 0), 0, 2),
             slice(1, ref('1', 0), 2, 6),
             slice(1, ref('2', 0), 6, 8),
             slice(1, ref('3', 1), 8, 10),
             slice(1, ref('2', 0), 10, 11),
-            slice(1, ref('1', 1), 15, 16),
             slice(1, ref('3', 2), 16, 18),
-            slice(1, ref('1', 1), 18, 21),
         ]);
         expect(of(s, 'tie-break')).toEqual([]);
         expect(of(s, 'deadline-miss')).toEqual([]);
-        expect(summarizeCpuOff(s)[0].intervals).toEqual([
-            { start: 11, end: 15 },
-        ]);
+        expect(of(s, 'completion')).toContainEqual(done(11, '2', 0));
+        expect(summarizeCpuOff(s)[0].intervals[0]).toEqual({
+            start: 11,
+            end: 16,
+        });
     });
 });
 
 describe('07: overload records missed deadlines without an error (DEC-10)', () => {
     it('loads, and logs misses at t=3, 6 and 12 while late jobs keep running', () => {
-        const s = run('07-sobrecarga-prazo-perdido.txt', 12);
+        const s = run('07-sobrecarga-prazo-perdido.txt', 12, { admit: false });
 
         // Task 3 has deadline 3 < duration 5; tasks 1 and 2 need 3/4 + 3/6.
         expect(of(s, 'deadline-miss')).toEqual([

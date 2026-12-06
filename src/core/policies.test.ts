@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Job, JobRef, TaskDefinition } from './domain';
 import { key } from './helpers/key';
 import { DEFAULT_POLICIES, edfPolicy, rmPolicy } from './policies';
-import type { PolicyCandidate, PolicyView } from './policy';
+import type { PolicyCandidate, PolicyView, ServerPriority } from './policy';
+import { withDerivedShape } from './taskKind';
 
 function task(
     id: string,
@@ -10,7 +11,7 @@ function task(
     deadline = 10,
     duration = 2,
 ): TaskDefinition {
-    return {
+    return withDerivedShape({
         id,
         color: '000000',
         arrival: 0,
@@ -18,7 +19,7 @@ function task(
         period,
         deadline,
         rawEvents: '',
-    };
+    });
 }
 
 function cand(
@@ -31,6 +32,7 @@ function cand(
         executed?: number;
         index?: number;
         duration?: number;
+        server?: ServerPriority;
     } = {},
 ): PolicyCandidate {
     const job: Job = {
@@ -43,12 +45,14 @@ function cand(
         state: 'ready',
         completedAt: null,
         deadlineMissed: false,
+        servedBy: null,
     };
     return {
         job,
         task: t,
         previousCpu: extra.previousCpu ?? null,
         wasRunning: extra.wasRunning ?? false,
+        ...(extra.server === undefined ? {} : { server: extra.server }),
     };
 }
 
@@ -330,6 +334,58 @@ describe('EDF', () => {
                 selected: [],
                 tie: { candidates: ['1.0', '2.0'], slots: 1 },
             });
+        });
+    });
+});
+
+describe('requests offered by a server (DEC-56)', () => {
+    const request = (id: string, server?: ServerPriority) =>
+        cand(task(id, 0, 0), Number.POSITIVE_INFINITY, { server });
+    const lent = (period: number, deadline: number): ServerPriority => ({
+        taskId: 'S',
+        period,
+        absoluteDeadline: deadline,
+    });
+
+    it('RM ranks a request by the server period, not by its own', () => {
+        const periodic = cand(task('p', 8), 8);
+        const served = request('r', lent(5, 5));
+        expect(ids(view(1, [periodic, served]), rmPolicy)).toEqual(['r']);
+        const slow = request('r', lent(12, 12));
+        expect(ids(view(1, [periodic, slow]), rmPolicy)).toEqual(['p']);
+    });
+
+    it('EDF ranks a request by the server absolute deadline, not by its own', () => {
+        const periodic = cand(task('p', 8), 8);
+        const served = cand(task('r', 0, 50), 50, { server: lent(5, 6) });
+        expect(ids(view(1, [periodic, served]), edfPolicy)).toEqual(['r']);
+        const late = cand(task('r', 0, 1), 1, { server: lent(5, 9) });
+        expect(ids(view(1, [periodic, late]), edfPolicy)).toEqual(['p']);
+    });
+
+    it('a server that lends an infinite priority ranks below every periodic task', () => {
+        const periodic = cand(task('p', 1000), 1000);
+        const background = cand(task('r', 0, 1), 1, {
+            server: lent(Infinity, Infinity),
+        });
+        expect(ids(view(1, [background, periodic]), rmPolicy)).toEqual(['p']);
+        expect(ids(view(1, [background, periodic]), edfPolicy)).toEqual(['p']);
+    });
+
+    it('breaks a tie between requests of one server with their own values (A.4.3)', () => {
+        const early = cand(task('a', 0, 5), 5, {
+            server: lent(5, 5),
+            activation: 0,
+        });
+        const late = cand(task('b', 0, 20), 20, {
+            server: lent(5, 5),
+            activation: 0,
+        });
+        expect(decide(view(1, [late, early]), rmPolicy)).toEqual({
+            selected: ['a.0'],
+        });
+        expect(decide(view(1, [late, early]), edfPolicy)).toEqual({
+            selected: ['a.0'],
         });
     });
 });
