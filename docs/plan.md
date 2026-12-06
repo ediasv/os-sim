@@ -788,6 +788,7 @@ Cada issue corresponde a uma camada da pilha de PRs (#150 a #159).
 - #173 Incluir os modulos do Projeto B na entrega em 20 arquivos (depende de #142).
 - #174 Validar o Projeto B no app e no pacote antes da defesa.
 - #175 Decidir com o professor as questoes abertas do Projeto B.
+- #202 Entradas das figuras 2.14 a 2.17 do capitulo como demos 18 a 21 (REQ-13).
 
 Relacionadas, de fases do Projeto A: #172 (E6, regressao do cenario de
 prazos do professor; PR #160), #176 (E5, legibilidade da CPU no Gantt) e
