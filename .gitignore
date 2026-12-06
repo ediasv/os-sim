@@ -153,4 +153,5 @@ skills-lock.json
 
 .vscode
 .superpowers
-.claude
+.claude/*
+!.claude/settings.json
