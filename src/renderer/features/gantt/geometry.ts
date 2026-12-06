@@ -36,30 +36,26 @@ export const LANE_LABEL_SIZE = 12;
 export interface LaneLabel {
     /** Text drawn in the label column. */
     readonly text: string;
-    /** Whole label, for the tooltip, when `text` is not the plain one. */
+    /** Whole label, for the tooltip, when `text` is cut. */
     readonly full: string | null;
 }
 
 /**
- * Lane label of a task, shared by the screen and the SVG (DEC-48). The plain
- * "Tarefa <id>" is kept when it fits; otherwise the prefix is dropped so the
- * ID (the name the professor reads, e.g. `Ps02`, `esp02`) appears whole, and
- * only an ID that still does not fit is cut with an ellipsis. `full` is set
- * whenever the text differs from "Tarefa <id>".
+ * Lane label of a task, shared by the screen and the SVG (DEC-48, DEC-64): the
+ * bare ID, the name the professor reads (`Ps02`, `esp02`, `1`), with no
+ * "Tarefa" prefix so every lane looks alike. An ID that does not fit is cut
+ * with an ellipsis and `full` ("Tarefa <id>") goes in the tooltip; otherwise
+ * `full` is null.
  */
 export function laneLabel(id: string): LaneLabel {
-    const full = `Tarefa ${id}`;
-    if (textWidth(full, LANE_LABEL_SIZE) <= LANE_LABEL_WIDTH) {
-        return { text: full, full: null };
-    }
     if (textWidth(id, LANE_LABEL_SIZE) <= LANE_LABEL_WIDTH) {
-        return { text: id, full };
+        return { text: id, full: null };
     }
     const room = Math.floor(LANE_LABEL_WIDTH / (LANE_LABEL_SIZE * 0.55));
     return {
         text: `${Array.from(id)
             .slice(0, room - 1)
             .join('')}…`,
-        full,
+        full: `Tarefa ${id}`,
     };
 }

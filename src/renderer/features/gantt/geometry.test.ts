@@ -2,14 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { laneLabel } from './geometry';
 
 describe('laneLabel', () => {
-    it.each(['1', '10', '100'])('keeps the plain label of ID %s', (id) => {
-        expect(laneLabel(id)).toEqual({ text: `Tarefa ${id}`, full: null });
-    });
-
-    it.each(['Ps02', 'a003', 'esp02', 'abcdef'])(
-        'drops the prefix, not the ID, when %s alone fits',
+    it.each(['1', '100', 'Ps02', 'a003', 'esp02', 'abcdef'])(
+        'shows the bare ID %s, with no prefix and no tooltip',
         (id) => {
-            expect(laneLabel(id)).toEqual({ text: id, full: `Tarefa ${id}` });
+            expect(laneLabel(id)).toEqual({ text: id, full: null });
         },
     );
 

@@ -822,8 +822,8 @@ Issues `[Docs]`, sem fase no Project.
 
 ## Trabalho atual
 
-- Issue 6 (E5, REQ-09, REQ-10) em PR rascunho: IDs legiveis no Gantt e no SVG
-  (DEC-64, proposta, revisa o rotulo de DEC-48) e texto de periodo da
+- Issue 192 (E5, REQ-09, REQ-10) em PR rascunho (#196): rotulo da raia do
+  Gantt e do SVG so com o ID, sem "Tarefa" (DEC-64, proposta, revisa DEC-48) e texto de periodo da
   aperiodica e da esporadica na lista ("sem periodo", "intervalo minimo N").
   Lista da esquerda vazia ao iniciar: investigada, nao alterada; ver o PR.
   Verificacao: `npm test`, `npm run lint` e `npm run typecheck`. Nao
