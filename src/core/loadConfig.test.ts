@@ -677,6 +677,30 @@ describe('schedulability test on load (DEC-54)', () => {
         ]);
     });
 
+    it('warns that requests compete directly when a server is refused (figure 2.15 input under RM)', () => {
+        const result = loaded(
+            [
+                'RM;100;1',
+                'A;0000FF;0;8;20;20',
+                'B;00AA00;0;16;40;40',
+                'PS1;888888;0;2;10;10',
+                'C;FF0000;10;2;0;0',
+            ].join('\n'),
+        );
+
+        expect(result.config.tasks.map((t) => t.id)).toEqual(['A', 'B', 'C']);
+        expect(result.warnings).toHaveLength(1);
+        expect(result.warnings[0].taskId).toBe('PS1');
+        expect(result.warnings[0].message).toBe(
+            'Linha 4, campo tarefa: a tarefa PS1 foi recusada no teste de escalonabilidade: utilização antes 0,800; com a tarefa 1,000; teto 0,780 (RM, 1 CPU). O teste é suficiente, não exato. Sem o servidor, as tarefas aperiódicas e esporádicas passam a concorrer direto com as periódicas.',
+        );
+    });
+
+    it('does not add the consequence to a refused periodic task', () => {
+        const result = loaded('RM;5;1\n1;000001;0;3;4;4\n2;000002;0;1;4;4');
+        expect(result.warnings[0].message).not.toContain('concorrer direto');
+    });
+
     it('uses the EDF ceiling of m per CPU', () => {
         const text = (algorithm: string, cpus: number) =>
             `${algorithm};5;${cpus}\n1;000001;0;3;4;4\n2;000002;0;3;4;4\n3;000003;0;3;4;4`;

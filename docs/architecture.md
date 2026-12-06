@@ -2719,3 +2719,31 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
   `src/core/simulator.edit.schedulability.test.ts`, `src/core/edit.test.ts`,
   `src/renderer/features/editing/*.test.ts`,
   `src/renderer/features/configuration/*.test.ts` e `src/renderer/App.test.ts`.
+
+### DEC-62: Demos de prazo perdido e de servidores, e aviso de servidor recusado
+
+- Estado: proposta em 2026-12-06 (aguarda aceitacao do usuario). Requisitos:
+  REQ-08, REQ-12, REQ-13. Relacionada a DEC-54, DEC-55 e DEC-59.
+- Problema: com o teste de escalonabilidade na carga (DEC-54), os demos 03 e 07
+  carregam com uma tarefa so, entao a perda de prazo descrita no README nao
+  aparece pela interface; e as entradas das figuras 2.15 e 2.17 perdem o
+  servidor sob RM. O aviso de um servidor recusado falava so da tarefa, nao de
+  que as aperiodicas e esporadicas passam a concorrer direto com as periodicas
+  (DEC-55 item 5).
+- Decisao proposta:
+    1. Manter os demos 01 a 11 sem mudanca; o README passa a dizer o que a
+       interface mostra em 03 e 07 (uma tarefa carregada, as demais recusadas).
+       Trocar 03 e 07 por variantes que passem no teste fica em aberto.
+    2. Acrescentar os demos 13 (perda de prazo que passa no teste: RM, A com
+       prazo 3 e duracao 5) e 14 a 17 (um por servidor: BS, PS, DS e SS, sem
+       recusa), com resultado derivado a mao e conferido por
+       `src/main/demoConfigs.test.ts`.
+    3. O aviso de recusa de um servidor (carga e inclusao pela edicao) ganha a
+       frase "Sem o servidor, as tarefas aperiódicas e esporádicas passam a
+       concorrer direto com as periódicas." depois do texto atual
+       (`schedulabilityRefusalMessage`, parametro `isServer`). Muda o texto de
+       uma mensagem que os testes fixam; o teto e a formula de DEC-54 nao mudam.
+- Alternativas descartadas: relaxar o teste para os demos 03 e 07 (fora do
+  escopo, DEC-54); trocar os demos antigos sem acordo.
+- Pendente com o usuario: manter 03 e 07 como estao (proposta) ou substitui-los;
+  aceitar o novo texto do aviso.

@@ -122,4 +122,25 @@ describe('schedulabilityRefusalMessage', () => {
             'a tarefa b foi recusada no teste de escalonabilidade: utilização antes 0,750; com a tarefa 1,000; teto 0,828 (RM, 1 CPU). O teste é suficiente, não exato.',
         );
     });
+
+    it('says a refused server leaves the requests competing directly with the periodic tasks', () => {
+        const set = [task('a', 4, 10), task('b', 8, 20)];
+        const verdict = admitTask(set, task('PS1', 2, 10), 'RM', 1);
+        expect(verdict.accepted).toBe(false);
+
+        const message = schedulabilityRefusalMessage(
+            'PS1',
+            verdict,
+            'RM',
+            1,
+            true,
+        );
+
+        expect(message).toBe(
+            'a tarefa PS1 foi recusada no teste de escalonabilidade: utilização antes 0,800; com a tarefa 1,000; teto 0,780 (RM, 1 CPU). O teste é suficiente, não exato. Sem o servidor, as tarefas aperiódicas e esporádicas passam a concorrer direto com as periódicas.',
+        );
+        expect(
+            schedulabilityRefusalMessage('PS1', verdict, 'RM', 1),
+        ).not.toContain('concorrer direto');
+    });
 });

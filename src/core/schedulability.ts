@@ -155,14 +155,27 @@ function systemLabel(algorithm: AlgorithmId, cpuCount: number): string {
     return `${algorithm}, ${cpuCount} ${cpuCount === 1 ? 'CPU' : 'CPUs'}`;
 }
 
-/** Refusal text shared by the loader and the edit stage, with the numbers of the test. */
+/**
+ * Consequence added to the refusal of a server: without it nothing serves the
+ * aperiodic and sporadic requests, so they compete directly with the periodic
+ * tasks (DEC-55 item 5). The plain refusal only spoke of the refused task.
+ */
+const SERVER_REFUSAL_CONSEQUENCE =
+    'Sem o servidor, as tarefas aperiódicas e esporádicas passam a concorrer direto com as periódicas.';
+
+/**
+ * Refusal text shared by the loader and the edit stage, with the numbers of the
+ * test. `isServer` adds what the refusal of a server means for the requests.
+ */
 export function schedulabilityRefusalMessage(
     taskId: string,
     verdict: SchedulabilityVerdict,
     algorithm: AlgorithmId,
     cpuCount: number,
+    isServer = false,
 ): string {
-    return `a tarefa ${taskId} foi recusada no teste de escalonabilidade: utilização antes ${decimal(verdict.before)}; com a tarefa ${decimal(verdict.after)}; teto ${decimal(verdict.ceiling)} (${systemLabel(algorithm, cpuCount)}). O teste é suficiente, não exato.`;
+    const base = `a tarefa ${taskId} foi recusada no teste de escalonabilidade: utilização antes ${decimal(verdict.before)}; com a tarefa ${decimal(verdict.after)}; teto ${decimal(verdict.ceiling)} (${systemLabel(algorithm, cpuCount)}). O teste é suficiente, não exato.`;
+    return isServer ? `${base} ${SERVER_REFUSAL_CONSEQUENCE}` : base;
 }
 
 /**

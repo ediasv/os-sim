@@ -112,6 +112,11 @@ describe('demoConfigs: the directory', () => {
             '09-erros-diagnosticos.txt',
             '10-erros-sintaxe.txt',
             '11-projeto-b-exemplo-professor.txt',
+            '13-prazo-perdido-no-teste.txt',
+            '14-servidor-bs.txt',
+            '15-servidor-ps.txt',
+            '16-servidor-ds.txt',
+            '17-servidor-ss.txt',
         ]);
     });
 
@@ -123,6 +128,10 @@ describe('demoConfigs: the directory', () => {
         '06-aperiodica-periodo-zero.txt',
         '08-simulacao-longa.txt',
         '11-projeto-b-exemplo-professor.txt',
+        '13-prazo-perdido-no-teste.txt',
+        '15-servidor-ps.txt',
+        '16-servidor-ds.txt',
+        '17-servidor-ss.txt',
     ])('loads %s without warnings', (name) => {
         expect(load(name).warnings).toEqual([]);
     });
@@ -463,6 +472,171 @@ describe('09 and 10: files with errors show line, field and value (DEC-19)', () 
                 origin: 'syntax',
                 message:
                     'Linha 4, campo prazo, valor ausente: campo obrigatório ausente; esperados 6 campos antes da lista_eventos opcional (formato: id;cor;ingresso;duracao;periodo;prazo;lista_eventos) e recebidos 5.',
+            },
+        ]);
+    });
+});
+
+/** A slice of a request served by `server` (the dashed bar of the Gantt, DEC-58). */
+const served = (job: JobRef, start: number, end: number, server: string) => ({
+    ...slice(1, job, start, end),
+    server,
+});
+const capacityEvents = (s: SimulationSnapshot, taskId: string) =>
+    s.events.filter(
+        (event) =>
+            (event.kind === 'capacity-replenished' ||
+                event.kind === 'capacity-exhausted') &&
+            event.taskId === taskId,
+    );
+
+describe('13: a missed deadline that passes the schedulability test (DEC-54)', () => {
+    it('loads both tasks and logs the miss of A at t=3 while A keeps running to 7', () => {
+        // U = 5/20 + 2/10 = 0.45 <= 0.828, so the test refuses nothing even
+        // though A has a deadline (3) shorter than its duration (5).
+        expect(load('13-prazo-perdido-no-teste.txt').config.tasks).toHaveLength(
+            2,
+        );
+
+        const s = run('13-prazo-perdido-no-teste.txt', 12);
+
+        // RM: B (period 10) outranks A (period 20); A starts at 2 and is late at 3.
+        expect(s.executions).toEqual([
+            slice(1, ref('B', 0), 0, 2),
+            slice(1, ref('A', 0), 2, 7),
+            slice(1, ref('B', 1), 10, 12),
+        ]);
+        expect(of(s, 'deadline-miss')).toEqual([miss(3, ref('A', 0))]);
+        expect(of(s, 'completion')).toContainEqual(done(7, 'A', 0));
+    });
+});
+
+describe('14: background server (figure 2.14) passes the test and serves C and D', () => {
+    it('loads with the two ignored-field warnings and serves C at 16 and D at 17', () => {
+        const result = load('14-servidor-bs.txt');
+        // BS has neither capacity nor period (B.2): duracao and periodo are ignored.
+        expect(result.warnings.map((w) => [w.line, w.field, w.origin])).toEqual(
+            [
+                [4, 'duracao', 'bs-ignored-field'],
+                [4, 'periodo', 'bs-ignored-field'],
+            ],
+        );
+        expect(result.config.tasks).toHaveLength(5);
+
+        const s = run('14-servidor-bs.txt', 18);
+
+        // BS ranks below every periodic task: C (arrived at 5) waits for the idle CPU at 16.
+        expect(s.executions).toEqual([
+            slice(1, ref('A', 0), 0, 4),
+            slice(1, ref('B', 0), 4, 10),
+            slice(1, ref('A', 1), 10, 14),
+            slice(1, ref('B', 0), 14, 16),
+            served(ref('C', 0), 16, 17, 'BS1'),
+            served(ref('D', 0), 17, 18, 'BS1'),
+        ]);
+        expect(of(s, 'deadline-miss')).toEqual([]);
+    });
+});
+
+describe('15: polling server (PS) passes the test and discards idle capacity', () => {
+    it('serves C at 10 and D only at 30, discarding the capacity at 0 and 20', () => {
+        // U = 6/20 + 8/40 + 2/10 = 0.7 <= 0.780: nothing is refused.
+        expect(load('15-servidor-ps.txt').config.tasks).toHaveLength(5);
+
+        const s = run('15-servidor-ps.txt', 31);
+
+        expect(s.executions).toEqual([
+            slice(1, ref('A', 0), 0, 6),
+            slice(1, ref('B', 0), 6, 10),
+            served(ref('C', 0), 10, 12, 'PS1'),
+            slice(1, ref('B', 0), 12, 16),
+            slice(1, ref('A', 1), 20, 26),
+            served(ref('D', 0), 30, 31, 'PS1'),
+        ]);
+        // D arrived at 24 with the queue empty at 20: it waits for the period at 30.
+        expect(
+            capacityEvents(s, 'PS1').filter(
+                (e) => e.kind === 'capacity-exhausted' && e.time <= 20,
+            ),
+        ).toEqual([
+            {
+                kind: 'capacity-exhausted',
+                time: 0,
+                taskId: 'PS1',
+                reason: 'discarded',
+            },
+            {
+                kind: 'capacity-exhausted',
+                time: 12,
+                taskId: 'PS1',
+                reason: 'spent',
+            },
+            {
+                kind: 'capacity-exhausted',
+                time: 20,
+                taskId: 'PS1',
+                reason: 'discarded',
+            },
+        ]);
+    });
+});
+
+describe('16: deferrable server (DS) passes the test and keeps its capacity', () => {
+    it('serves D at 24 as soon as it arrives, preempting A, and discards nothing', () => {
+        expect(load('16-servidor-ds.txt').config.tasks).toHaveLength(5);
+
+        const s = run('16-servidor-ds.txt', 27);
+
+        expect(s.executions).toEqual([
+            slice(1, ref('A', 0), 0, 6),
+            slice(1, ref('B', 0), 6, 10),
+            served(ref('C', 0), 10, 12, 'DS1'),
+            slice(1, ref('B', 0), 12, 16),
+            slice(1, ref('A', 1), 20, 24),
+            served(ref('D', 0), 24, 25, 'DS1'),
+            slice(1, ref('A', 1), 25, 27),
+        ]);
+        expect(
+            capacityEvents(s, 'DS1').some(
+                (e) =>
+                    e.kind === 'capacity-exhausted' && e.reason === 'discarded',
+            ),
+        ).toBe(false);
+    });
+});
+
+describe('17: sporadic server (SS) passes the test and replenishes by consumption', () => {
+    it('serves C in two slices and D at 16, replenishing 2 at 49 and 2 at 56', () => {
+        // U = 2/10 + 6/28 + 5/40 = 0.539 <= 0.780: nothing is refused.
+        expect(load('17-servidor-ss.txt').config.tasks).toHaveLength(5);
+
+        const s = run('17-servidor-ss.txt', 57);
+
+        expect(s.executions.filter((x) => x.start < 22)).toEqual([
+            slice(1, ref('A', 0), 0, 2),
+            slice(1, ref('B', 0), 2, 8),
+            served(ref('C', 0), 9, 10, 'SS1'),
+            slice(1, ref('A', 1), 10, 12),
+            served(ref('C', 0), 12, 13, 'SS1'),
+            served(ref('D', 0), 16, 18, 'SS1'),
+            slice(1, ref('A', 2), 20, 22),
+        ]);
+        // C (active since 9) spent 2: back at 9 + 40 = 49; D (active since 16)
+        // spent 2: back at 16 + 40 = 56. Capacity 5 - 2 - 2 = 1, then 3, then 5.
+        expect(
+            s.events.filter((e) => e.kind === 'capacity-replenished'),
+        ).toEqual([
+            {
+                kind: 'capacity-replenished',
+                time: 49,
+                taskId: 'SS1',
+                capacity: 3,
+            },
+            {
+                kind: 'capacity-replenished',
+                time: 56,
+                taskId: 'SS1',
+                capacity: 5,
             },
         ]);
     });
