@@ -1,7 +1,8 @@
 /**
  * Characterization of the SVG for a numeric-ID file (#133, DEC-48): lanes,
  * labels and markers must stay byte-identical after IDs become text. The
- * hash was taken before the type change. The renderer has no Node access, so
+ * hash was taken before the type change and retaken when DEC-64 dropped the
+ * "Tarefa" lane prefix (the only change: lane labels). The renderer has no Node access, so
  * the hash is a small inline one (cyrb53), enough to detect any byte change.
  */
 import { describe, expect, it } from 'vitest';
@@ -40,6 +41,6 @@ describe('numeric-ID SVG', () => {
         for (let i = 0; i < 14; i++) sim.tick();
         const svg = buildGanttSvg(sim.getLatestSnapshot());
 
-        expect(cyrb53(svg)).toMatchInlineSnapshot(`"d154813e7234"`);
+        expect(cyrb53(svg)).toMatchInlineSnapshot(`"19502a8477b430"`);
     });
 });

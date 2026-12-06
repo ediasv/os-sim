@@ -55,6 +55,20 @@ export function describePeriod(task: {
     return String(task.period);
 }
 
+/**
+ * Period phrase of a task card: `describePeriod` alone read as "período sem
+ * período" for an aperiodic task, so only a periodic task gets the noun.
+ */
+export function describePeriodPhrase(task: {
+    readonly kind?: TaskKind;
+    readonly period: number;
+}): string {
+    const text = describePeriod(task);
+    return task.kind === 'aperiodic' || task.kind === 'sporadic'
+        ? text
+        : `período ${text}`;
+}
+
 /** Relative deadline of a task line; 0 means none for requests (DEC-53). */
 export function describeDeadline(task: { readonly deadline: number }): string {
     return task.deadline === 0 ? 'sem prazo' : String(task.deadline);

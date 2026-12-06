@@ -2191,7 +2191,8 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
   U+FFFD apenas no SVG, pois nao podem ser representados no documento. No
   rotulo da raia, um ID que nao cabe (mais de 3
   caracteres depois de "Tarefa ") perde o prefixo e e cortado com
-  reticencias, e o ID inteiro fica na dica da raia.
+  reticencias, e o ID inteiro fica na dica da raia (revisto por DEC-64,
+  aceita: o rotulo e so o ID, sem o prefixo "Tarefa").
 - Edicao: o identificador de um item de edicao e procurado pelo texto exato
   (diferente da unicidade, que ignora caixa), e so aceita texto; outro tipo
   e recusado ("deve ser um texto"). Quem edita escolhe a tarefa na lista.
@@ -2744,3 +2745,46 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
   `src/core/simulator.edit.schedulability.test.ts`, `src/core/edit.test.ts`,
   `src/renderer/features/editing/*.test.ts`,
   `src/renderer/features/configuration/*.test.ts` e `src/renderer/App.test.ts`.
+
+### DEC-64: Rotulo da raia e so o ID, sem o prefixo "Tarefa"
+
+- Estado: aceita pelo usuario em 2026-12-06 (issue 192). Requisitos: REQ-09,
+  REQ-10. Revisa o item "Rotulos" de DEC-48.
+- Contexto: DEC-48 mandava que um ID com mais de 3 caracteres depois de
+  "Tarefa " perdesse o prefixo e fosse cortado com reticencias. A implementacao
+  cortava ate o ID que cabe sozinho: `Ps02`, `a003` e `esp02` (IDs do exemplo do
+  professor, demo 11) saiam como "Ps02...", "a003...", "esp02..." na tela e no
+  SVG, embora o professor identifique as tarefas pelo ID (A.2.5). Com o prefixo
+  so nos IDs curtos, as raias ficavam desiguais ("Tarefa t01" ao lado de
+  "Ps02").
+- Decisao: regra unica em `laneLabel` (`gantt/geometry.ts`), usada pela tela e
+  pelo SVG, com a largura util da coluna de rotulos (66 px, fonte de 12 px):
+    1. o rotulo e so o ID, em todas as raias, quando cabe (ate cerca de 10
+       caracteres, cobrindo os 6 pedidos);
+    2. senao o ID cortado com reticencias e "Tarefa <id>" na dica (DEC-48).
+- Alternativas descartadas: manter "Tarefa <id>" nos IDs curtos (raias
+  desiguais); alargar a coluna de rotulos (muda a geometria do Figma e o SVG de
+  todas as configuracoes); reduzir a fonte (perde legibilidade).
+- Consequencias: o SVG de todas as configuracoes muda (rotulos sem o prefixo);
+  `numericIds.golden.test.ts` teve o hash refeito. Verificacao:
+  `geometry.test.ts`, `ganttSvg.test.ts`, `GanttChart.test.ts`.
+
+### DEC-65: A lista de tarefas do painel esquerdo nao esvazia ao iniciar
+
+- Estado: aceita pelo usuario em 2026-12-06 (issue 192). Requisitos: REQ-09,
+  REQ-10.
+- Contexto: `draftTasks` (`useWorkspace.ts`) devolvia lista vazia depois do
+  inicio; o painel esquerdo ficava so com "Adicionar tarefa" e as tarefas so
+  apareciam no painel de inspecao. O esvaziamento era intencional no codigo,
+  mas nenhuma decisao o registrava, e o usuario o considerou um defeito.
+- Decisao: `listedTasks` lista as tarefas do rascunho antes do inicio e as do
+  snapshot depois (inclui tarefas incluidas ou removidas por edicao, DEC-46),
+  de modo que a lista acompanha `taskCount`. Depois do inicio a lista e so de
+  consulta: nenhum cartao fica selecionado e `selectTask` e ignorado, pois a
+  selecao serve a "Editar tarefa", que so existe na preparacao; a edicao em
+  execucao continua no painel de inspecao.
+- Alternativas descartadas: registrar o esvaziamento como intencional (deixa o
+  painel quase vazio na tela principal); tornar os cartoes selecionaveis em
+  execucao (duplica a selecao do painel de inspecao).
+- Verificacao: `useWorkspace.edit.test.ts` (lista e `taskCount` acompanham o
+  snapshot) e `App.test.ts` (a lista nao muda ao iniciar).

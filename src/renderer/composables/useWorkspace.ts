@@ -190,8 +190,16 @@ export function useWorkspace(pacing: RunPacing = {}) {
         () => snapshot.value?.tasks.length ?? draft.value.tasks.length,
     );
 
-    /** Tasks of the configuration being prepared; empty once it started. */
-    const draftTasks = computed(() => (started.value ? [] : draft.value.tasks));
+    /**
+     * Tasks the side panel lists: the prepared ones, then those of the running
+     * snapshot, which also include edits (DEC-46). The list never empties on
+     * start (#192).
+     */
+    const listedTasks = computed(() =>
+        snapshot.value === null
+            ? draft.value.tasks
+            : snapshot.value.tasks.map((task) => task.definition),
+    );
 
     const available = computed(() => {
         const actions = new Set<WorkspaceAction>();
@@ -416,6 +424,9 @@ export function useWorkspace(pacing: RunPacing = {}) {
     }
 
     function selectTask(id: TaskId): void {
+        // The selection only targets "Editar tarefa", which exists while
+        // preparing; the running list is read-only (inspection panel edits).
+        if (started.value) return;
         if (draft.value.tasks.some((task) => task.id === id)) {
             selectedTaskId.value = id;
         }
@@ -801,7 +812,7 @@ export function useWorkspace(pacing: RunPacing = {}) {
         running,
         notices,
         dialog,
-        draftTasks,
+        listedTasks,
         selectedTaskId,
         editor,
         confirmation,

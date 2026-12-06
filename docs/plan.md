@@ -822,6 +822,13 @@ Issues `[Docs]`, sem fase no Project.
 
 ## Trabalho atual
 
+- Issue 192 (E5, REQ-09, REQ-10) no PR #196: rotulo da raia do
+  Gantt e do SVG so com o ID, sem "Tarefa" (DEC-64, aceita, revisa DEC-48), texto de periodo da
+  aperiodica e da esporadica na lista ("sem periodo", "intervalo minimo N") e
+  lista da esquerda que nao esvazia ao iniciar (DEC-65, aceita).
+  Verificacao: `npm test`, `npm run lint` e `npm run typecheck`. Nao
+  verificado: janela Electron real.
+
 - Projeto B implementado e publicado como pilha de 10 PRs em rascunho, #150 a
   #159 (2026-12-03; pilha em 2026-12-04; defesa B em 2026-12-07). Objetivo: B.1 a B.4 (tarefas aperiodica e esporadica, servidores
   BS, PS, DS e SS, teste de escalonabilidade, Gantt e inspecao). Por fatia:

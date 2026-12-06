@@ -81,11 +81,11 @@ describe('GanttChart', () => {
                 .findAll('[data-cpu]')
                 .map((row) => row.attributes('data-cpu')),
         ).toEqual(['1']);
-        const text = wrapper.text();
-        expect(text.indexOf('Tarefa 2')).toBeLessThan(text.indexOf('Tarefa 1'));
-        expect(text.indexOf('Tarefa 1')).toBeLessThan(
-            text.indexOf('PROCESSADORES'),
-        );
+        expect(
+            wrapper
+                .findAll('[data-task] .gantt-chart__name')
+                .map((n) => n.text()),
+        ).toEqual(['2', '1']);
     });
 
     it('numbers every tick of the axis', () => {
@@ -249,4 +249,24 @@ describe('GanttChart', () => {
             wrapper.get('[data-task] .gantt-chart__label').attributes('title'),
         ).toBe(`Tarefa ${long}`);
     });
+
+    // `Ps02` is a polling server by its ID and has no jobs here; the shared rule
+    // is covered for it in geometry.test.ts and the SVG test.
+    it.each(['a003', 'esp02'])(
+        'shows the bare ID %s in the lane label, with no prefix or tooltip',
+        (id) => {
+            const wrapper = chart(
+                run({ ...SMALL, tasks: [task(id, 'FF0000', 3, 5)] }, 2),
+            );
+
+            expect(wrapper.get('[data-task] .gantt-chart__name').text()).toBe(
+                id,
+            );
+            expect(
+                wrapper
+                    .get('[data-task] .gantt-chart__label')
+                    .attributes('title'),
+            ).toBeUndefined();
+        },
+    );
 });
