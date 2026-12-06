@@ -2719,3 +2719,64 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
   `src/core/simulator.edit.schedulability.test.ts`, `src/core/edit.test.ts`,
   `src/renderer/features/editing/*.test.ts`,
   `src/renderer/features/configuration/*.test.ts` e `src/renderer/App.test.ts`.
+
+### DEC-63: Desempate entre servidor e periodica de mesma prioridade (A.4.3)
+
+- Estado: proposta em 2026-12-06 (aguarda resposta do professor e aceitacao do
+  usuario; nenhum comportamento muda por esta DEC). Requisitos: REQ-07, REQ-13.
+  Fonte: enunciado v0.7 (A.4.3), que manda desempatar por quem executava,
+  prazo, ingresso, duracao e sorteio, mas nao diz qual prazo vale quando um dos
+  lados e um servidor. Esclarece DEC-56 item 3; usa DEC-16 e DEC-18.
+- Contexto: no exemplo do professor
+  ([demo 11](../demoConfigs/11-projeto-b-exemplo-professor.txt), RM, 1 CPU)
+  `sS1` e `t01` tem periodo 10 e, portanto, a mesma prioridade em t = 0 e em
+  t = 10. `policies.ts` (`compareCandidates`) desempata pelo prazo absoluto do
+  job que cada candidato oferece (`job.absoluteDeadline`); para um servidor esse
+  job e a requisicao oferecida (DEC-56 item 3: o RM le o periodo do servidor e
+  o resto do desempate "le o job"). Comportamento atual, fixado por teste de
+  caracterizacao em `src/main/projectBExample.test.ts`:
+    - t = 0: requisicao `15` (prazo absoluto 5) contra `t01` (10): `15` executa
+      em [0, 2) por `sS1`;
+    - t = 10: `a2` (prazo absoluto 15) contra `t01` job 2 (20): `a2` executa em
+      [10, 12) por `sS1`;
+    - nenhum evento `tie-break` na execucao inteira.
+- Opcoes (so a primeira esta implementada):
+    1. Prazo da requisicao oferecida (atual). Agenda do demo 11 inalterada.
+    2. Prazo absoluto do periodo do servidor (`ServerPriority.absoluteDeadline`:
+       10 em t = 0 e 20 em t = 10, o mesmo de `t01`). Prazo empata, ingresso
+       empata (0 e 0; 10 e 10). Em t = 0 a duracao tambem empata (2 e 2): ha
+       sorteio, evento `tie-break` em t = 0 (com a semente fixa, DEC-27, `t01`
+       ganha; outra semente poderia dar `15`). Em t = 10 a duracao decide: `a2`
+       dura 5 e `t01` dura 2, entao `t01` executa em [10, 12) e `a2` em [12, 14).
+    3. Prazo do job periodico, sem prazo proprio do servidor: o criterio de
+       prazo nao separa servidor de periodica e a decisao segue por ingresso,
+       duracao e sorteio. No demo 11 o resultado e o da opcao 2, porque o prazo
+       do periodo do servidor coincide com o de `t01`; em outros arquivos
+       (prazo do servidor diferente do periodo) as duas opcoes divergem.
+
+- Efeito das opcoes 2 e 3: a agenda do demo 11 muda so em t = 0 a 14 (`t01` passa a ir
+  antes de `15` e de `a2`); de t = 14 a t = 40 ela e igual a atual, e o unico
+  sorteio da execucao e o de t = 0. Valores obtidos por raciocinio sobre as
+  regras e conferidos em experimento local descartado (comparacao trocada
+  temporariamente em `compareCandidates`, sem commit). No EDF o servidor ja
+  ranqueia pelo prazo do periodo; a pergunta cobre apenas o empate dessa chave
+  com uma periodica.
+
+- Recomendacao: manter a opcao 1. E a unica que mantem o exemplo do professor
+  sem nenhum sorteio, usa um prazo que o servidor de fato oferece ao job que
+  executa e nao muda comportamento ja aceito em DEC-56. Se o professor
+  responder outra opcao, o ajuste e `compareCandidates` e os testes de
+  `policies.test.ts`, `servers.simulation.test.ts` e `projectBExample.test.ts`.
+- Pergunta ao professor: "No desempate de A.4.3 entre um servidor e uma tarefa
+  periodica de mesma prioridade (por exemplo, `sS1` e `t01` com periodo 10 em
+  t = 0 e t = 10 no exemplo do Projeto B), qual prazo conta para o servidor: o
+  prazo absoluto da requisicao que ele oferece (hoje), o prazo absoluto do
+  periodo do servidor, ou nenhum (so o prazo do job periodico, passando para
+  ingresso, duracao e sorteio)? E no exemplo, o esperado e que `15` e `a2`
+  executem antes de `t01` em t = 0 e t = 10, sem sorteio?"
+- Alternativas descartadas: mudar o comportamento sem resposta (a ambiguidade e
+  do enunciado e nao deve ser resolvida em silencio).
+- Consequencias: nenhuma ate haver resposta. Aceitar a opcao 1 so exige trocar
+  o estado desta DEC; outra opcao exige alterar DEC-56 item 3, o codigo e os
+  testes citados, e reconferir o demo 11 em t = 0 e t = 10. Verificacao:
+  `src/main/projectBExample.test.ts` (desempate em t = 0 e t = 10, sem sorteio).

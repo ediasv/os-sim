@@ -302,3 +302,8 @@ eventos novos dentro do tick (seguindo DEC-22).
 2. Esporadica servida entra no teste? DS e SS como `C/P`?
 3. Intervalo minimo violado: erro ou aviso?
 4. Mutex, E/S e comunicacao estao fora da Parte B?
+5. Desempate de A.4.3 entre servidor e periodica de mesma prioridade (demo 11,
+   `sS1` e `t01` em t = 0 e t = 10): vale o prazo da requisicao oferecida (hoje),
+   o prazo do periodo do servidor ou so o do job periodico, com sorteio? Texto
+   exato e opcoes em [DEC-63](../../architecture.md#dec-63-desempate-entre-servidor-e-periodica-de-mesma-prioridade-a43)
+   (proposta).

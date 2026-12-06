@@ -170,4 +170,33 @@ describe("professor's Project B example", () => {
             }
         }
     });
+
+    // Characterization of DEC-56 item 3 on the example (REQ-07, REQ-13;
+    // A.4.3). sS1 and t01 share period 10, so under RM they have the same
+    // priority at 0 and at 10. The engine breaks the tie by the absolute
+    // deadline of the request the server offers against the deadline of the
+    // periodic job. A.4.3 does not say which deadline counts for a server
+    // (DEC-63, proposal), so this pins today's behavior, not a confirmed rule.
+    it('breaks the sS1 against t01 tie by the offered request deadline, with no draw (DEC-56 item 3, DEC-63)', () => {
+        const sim = createSimulator(loaded().config);
+        sim.runAll();
+        const snapshot = sim.getLatestSnapshot();
+        const deadlineOf = (taskId: string, index: number) =>
+            snapshot.tasks.find((t) => t.definition.id === taskId)?.jobs[index]
+                ?.absoluteDeadline;
+        const runningAt = (time: number) =>
+            snapshot.executions.find((s) => s.start <= time && time < s.end)
+                ?.job;
+
+        // t = 0: request "15" (absolute deadline 5) against t01 (10).
+        expect([deadlineOf('15', 0), deadlineOf('t01', 0)]).toEqual([5, 10]);
+        expect(runningAt(0)).toEqual({ taskId: '15', index: 0 });
+        // t = 10: a2 (absolute deadline 15) against t01 job 1 (20).
+        expect([deadlineOf('a2', 0), deadlineOf('t01', 1)]).toEqual([15, 20]);
+        expect(runningAt(10)).toEqual({ taskId: 'a2', index: 0 });
+        // Neither instant, nor any other in the run, needs a draw.
+        expect(
+            snapshot.events.filter((event) => event.kind === 'tie-break'),
+        ).toEqual([]);
+    });
 });
