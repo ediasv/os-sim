@@ -388,6 +388,16 @@ describe('buildGanttSvg with free-text task IDs (DEC-48)', () => {
         expect(svg).toMatch(/>x{1,9}…<title>Tarefa x{32}<\/title><\/text>/);
     });
 
+    it.each(['Ps02', 'a003', 'esp02', 'abcdef'])(
+        'shows the whole ID %s, without ellipsis, when only the prefix does not fit',
+        (id) => {
+            const svg = buildGanttSvg(run(texts([id]), 4));
+
+            expect(svg).toContain(`>${id}<title>Tarefa ${id}</title></text>`);
+            expect(svg).not.toContain(`${id}…`);
+        },
+    );
+
     it('keeps the label of a numeric ID exactly as before', () => {
         const svg = buildGanttSvg(run(texts(['100']), 4));
 

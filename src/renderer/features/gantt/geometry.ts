@@ -28,3 +28,38 @@ export const laneHeight = (depth: number): number =>
 /** Estimated advance of Inter text; viewers without the font differ a little. */
 export const textWidth = (text: string, size: number): number =>
     text.length * size * 0.55;
+
+/** Room for a lane label: the label column minus the color chip and its gap. */
+export const LANE_LABEL_WIDTH = LABEL_WIDTH - 18 - 6;
+export const LANE_LABEL_SIZE = 12;
+
+export interface LaneLabel {
+    /** Text drawn in the label column. */
+    readonly text: string;
+    /** Whole label, for the tooltip, when `text` is not the plain one. */
+    readonly full: string | null;
+}
+
+/**
+ * Lane label of a task, shared by the screen and the SVG (DEC-48). The plain
+ * "Tarefa <id>" is kept when it fits; otherwise the prefix is dropped so the
+ * ID (the name the professor reads, e.g. `Ps02`, `esp02`) appears whole, and
+ * only an ID that still does not fit is cut with an ellipsis. `full` is set
+ * whenever the text differs from "Tarefa <id>".
+ */
+export function laneLabel(id: string): LaneLabel {
+    const full = `Tarefa ${id}`;
+    if (textWidth(full, LANE_LABEL_SIZE) <= LANE_LABEL_WIDTH) {
+        return { text: full, full: null };
+    }
+    if (textWidth(id, LANE_LABEL_SIZE) <= LANE_LABEL_WIDTH) {
+        return { text: id, full };
+    }
+    const room = Math.floor(LANE_LABEL_WIDTH / (LANE_LABEL_SIZE * 0.55));
+    return {
+        text: `${Array.from(id)
+            .slice(0, room - 1)
+            .join('')}…`,
+        full,
+    };
+}

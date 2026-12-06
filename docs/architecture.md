@@ -2191,7 +2191,8 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
   U+FFFD apenas no SVG, pois nao podem ser representados no documento. No
   rotulo da raia, um ID que nao cabe (mais de 3
   caracteres depois de "Tarefa ") perde o prefixo e e cortado com
-  reticencias, e o ID inteiro fica na dica da raia.
+  reticencias, e o ID inteiro fica na dica da raia (revisto por DEC-64,
+  proposta: o ID que cabe sozinho aparece inteiro, sem reticencias).
 - Edicao: o identificador de um item de edicao e procurado pelo texto exato
   (diferente da unicidade, que ignora caixa), e so aceita texto; outro tipo
   e recusado ("deve ser um texto"). Quem edita escolhe a tarefa na lista.
@@ -2719,3 +2720,25 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
   `src/core/simulator.edit.schedulability.test.ts`, `src/core/edit.test.ts`,
   `src/renderer/features/editing/*.test.ts`,
   `src/renderer/features/configuration/*.test.ts` e `src/renderer/App.test.ts`.
+
+### DEC-64: Rotulo da raia mostra o ID inteiro quando cabe
+
+- Estado: proposta (issue 6, a aceitar pelo usuario). Requisitos: REQ-09,
+  REQ-10. Revisa o item "Rotulos" de DEC-48.
+- Contexto: DEC-48 mandava que um ID com mais de 3 caracteres depois de
+  "Tarefa " perdesse o prefixo e fosse cortado com reticencias. A implementacao
+  cortava ate o ID que cabe sozinho: `Ps02`, `a003` e `esp02` (IDs do exemplo do
+  professor, demo 11) saiam como "Ps02...", "a003...", "esp02..." na tela e no
+  SVG, embora o professor identifique as tarefas pelo ID (A.2.5).
+- Decisao: regra unica em `laneLabel` (`gantt/geometry.ts`), usada pela tela e
+  pelo SVG, com a largura util da coluna de rotulos (66 px, fonte de 12 px):
+    1. "Tarefa <id>" quando cabe (ate 3 caracteres de ID; SVG de IDs numericos
+       curtos inalterado, `numericIds.golden.test.ts`);
+    2. senao so o ID, sem reticencias, quando ele cabe sozinho (ate cerca de 10
+       caracteres, cobrindo os 6 pedidos); o rotulo completo fica na dica;
+    3. senao o ID cortado com reticencias e o rotulo completo na dica (DEC-48).
+- Alternativas descartadas: alargar a coluna de rotulos (muda a geometria do
+  Figma e o SVG de todas as configuracoes); reduzir a fonte (perde legibilidade).
+- Consequencias: SVG de ID textual de 4 a cerca de 10 caracteres muda (sem o
+  prefixo e sem reticencias). Verificacao: `geometry.test.ts`,
+  `ganttSvg.test.ts`, `GanttChart.test.ts`.

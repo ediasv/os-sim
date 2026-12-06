@@ -70,6 +70,40 @@ describe('TaskPanel', () => {
             ]);
         });
 
+        it('describes aperiodic and sporadic tasks without repeating "período"', () => {
+            const wrapper = mount(TaskPanel, {
+                props: {
+                    tasks: [
+                        {
+                            id: 'ap',
+                            color: 'F0E0D0',
+                            kind: 'aperiodic' as const,
+                            period: 0,
+                            duration: 2,
+                            deadline: 0,
+                        },
+                        {
+                            id: 'esp',
+                            color: 'A0B0C0',
+                            kind: 'sporadic' as const,
+                            period: -5,
+                            duration: 1,
+                            deadline: 4,
+                        },
+                    ],
+                    taskCount: 2,
+                    available,
+                },
+            });
+
+            expect(
+                wrapper.findAll('.task-panel__card').map((c) => c.text()),
+            ).toEqual([
+                'Tarefa apsem período · duração 2 · prazo sem prazo',
+                'Tarefa espintervalo mínimo 5 · duração 1 · prazo 4',
+            ]);
+        });
+
         it('reports the chosen task without changing anything else', async () => {
             const wrapper = mount(TaskPanel, {
                 props: { tasks, selectedTaskId: '1', taskCount: 2, available },

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { TaskId, TaskKind } from '../../core/domain';
-import { describeDeadline, describePeriod } from '../snapshotQueries';
+import { describeDeadline, describePeriodPhrase } from '../snapshotQueries';
 import UiButton from './UiButton.vue';
 import UiIcon from './UiIcon.vue';
 import {
@@ -81,7 +81,7 @@ const emit = defineEmits<{
                         />Tarefa {{ task.id }}</span
                     >
                     <span class="task-panel__card-meta"
-                        >período {{ describePeriod(task) }} · duração
+                        >{{ describePeriodPhrase(task) }} · duração
                         {{ task.duration }} · prazo
                         {{ describeDeadline(task) }}</span
                     >
