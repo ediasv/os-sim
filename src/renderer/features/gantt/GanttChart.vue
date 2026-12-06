@@ -21,6 +21,7 @@ import {
     BAR_TOP,
     FORCED_STRIP,
     LABEL_WIDTH,
+    laneLabel,
     LANE_HEIGHT,
     laneHeight,
     MARKER,
@@ -154,15 +155,15 @@ const isMarkerLegend = (
                 >
                     <div
                         class="gantt-chart__label"
-                        :title="`Tarefa ${lane.id}`"
+                        :title="laneLabel(lane.id).full ?? undefined"
                     >
                         <span
                             class="gantt-chart__chip"
                             :style="{ background: taskFill(lane.color) }"
                         />
-                        <span class="gantt-chart__name"
-                            >Tarefa {{ lane.id }}</span
-                        >
+                        <span class="gantt-chart__name">{{
+                            laneLabel(lane.id).text
+                        }}</span>
                     </div>
                     <div class="gantt-chart__canvas" :style="gridStyle">
                         <svg

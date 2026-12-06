@@ -249,4 +249,24 @@ describe('GanttChart', () => {
             wrapper.get('[data-task] .gantt-chart__label').attributes('title'),
         ).toBe(`Tarefa ${long}`);
     });
+
+    // `Ps02` is a polling server by its ID and has no jobs here; the shared rule
+    // is covered for it in geometry.test.ts and the SVG test.
+    it.each(['a003', 'esp02'])(
+        'shows the whole ID %s in the lane label',
+        (id) => {
+            const wrapper = chart(
+                run({ ...SMALL, tasks: [task(id, 'FF0000', 3, 5)] }, 2),
+            );
+
+            expect(wrapper.get('[data-task] .gantt-chart__name').text()).toBe(
+                id,
+            );
+            expect(
+                wrapper
+                    .get('[data-task] .gantt-chart__label')
+                    .attributes('title'),
+            ).toBe(`Tarefa ${id}`);
+        },
+    );
 });
