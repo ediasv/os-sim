@@ -2815,3 +2815,20 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
   execucao (duplica a selecao do painel de inspecao).
 - Verificacao: `useWorkspace.edit.test.ts` (lista e `taskCount` acompanham o
   snapshot) e `App.test.ts` (a lista nao muda ao iniciar).
+
+### DEC-66: ID editavel ao adicionar tarefa na preparacao
+
+- Estado: aceita pelo usuario em 2026-12-06 (issue #201). Requisitos: REQ-05,
+  REQ-11. Alinha a tela de preparacao a DEC-48 (ID sugerido ou digitado).
+- Contexto: o dialogo de inclusao da preparacao mostrava o ID desabilitado,
+  entao a tela nao criava tarefa com ID de servidor (`BS1`, `PS1`, `DS1`,
+  `SS1`) nem com ID legivel; so o arquivo e a inclusao durante a simulacao
+  aceitavam ID digitado.
+- Decisao: ao adicionar, o campo ID vem com a sugestao gerada (`suggestTaskId`)
+  e pode ser editado; ID repetido ou invalido e recusado pelo nucleo
+  (`validateConfig`) com o motivo no campo ID, sem alterar o rascunho. Ao editar
+  tarefa existente o ID continua fixo.
+- Alternativas descartadas: permitir mudar o ID de tarefa existente (fora do
+  pedido; muda a identidade de tarefa ja referenciada).
+- Verificacao: `TaskDialog.test.ts` (ID editavel so ao adicionar, enviado sem
+  espacos, motivo no campo) e `draft.test.ts` (ID repetido recusado).

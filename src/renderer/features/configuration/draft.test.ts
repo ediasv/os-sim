@@ -225,6 +225,22 @@ describe('saveTask', () => {
         expect(refuse('3')).not.toContain(consequence);
     });
 
+    it('refuses a typed id that another task already uses, at the id field', () => {
+        const base = withTasks(task('PS1', 'AAAAAA'));
+
+        const result = saveTask(
+            base,
+            { ...values, id: 'ps1', color: 'BBBBBB' },
+            null,
+        );
+
+        expect(!result.ok && result.issues[0]).toMatchObject({
+            field: 'id',
+            taskIndex: 1,
+        });
+        expect(base.tasks).toHaveLength(1);
+    });
+
     it('judges an edited task against the others, not against itself', () => {
         const base = withTasks(
             task('1', 'AAAAAA', { duration: 4 }),

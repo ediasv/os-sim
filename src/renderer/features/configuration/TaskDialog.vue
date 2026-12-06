@@ -28,6 +28,7 @@ const emit = defineEmits<{
     remove: [];
 }>();
 
+const id = ref(String(props.initial.id));
 const color = ref(props.initial.color);
 const arrival = ref(String(props.initial.arrival));
 const duration = ref(String(props.initial.duration));
@@ -39,6 +40,7 @@ const events = ref(props.initial.rawEvents ?? '');
 const sporadic = computed(() => toNumber(period.value) < 0);
 
 const FIELDS: readonly ConfigField[] = [
+    'id',
     'color',
     'arrival',
     'duration',
@@ -71,7 +73,9 @@ const swatch = computed(() =>
 
 function apply(): void {
     emit('apply', {
-        id: props.initial.id,
+        // The ID is the suggested one unless the user typed another while
+        // adding; an existing task keeps its ID (DEC-66).
+        id: props.editing ? props.initial.id : id.value.trim(),
         color: color.value.trim(),
         arrival: toNumber(arrival.value),
         duration: toNumber(duration.value),
@@ -103,10 +107,15 @@ function apply(): void {
             <p class="task-dialog__section">Características da tarefa</p>
             <div class="task-dialog__grid">
                 <UiField
-                    :model-value="String(initial.id)"
+                    v-model="id"
                     label="ID"
-                    disabled
-                    hint="O ID é gerado e não muda depois de criado."
+                    :disabled="editing"
+                    :error="reasons('id')"
+                    :hint="
+                        editing
+                            ? 'O ID não muda depois de criado.'
+                            : 'Sugerido pelo sistema; pode digitar outro, que não pode repetir o de outra tarefa.'
+                    "
                 />
                 <UiField
                     v-model="color"

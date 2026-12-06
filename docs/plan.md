@@ -829,6 +829,12 @@ Issues `[Docs]`, sem fase no Project.
   `npm run lint` e `npm run typecheck` (ver resultado no PR); nao verificado: a
   marca de perda no Gantt e os servidores na janela Electron.
   Decidido pelo usuario: manter 03 e 07 e aceitar o novo texto do aviso.
+
+- Issue #201 (E3, REQ-05, REQ-11; DEC-66 aceita): ID editavel ao adicionar
+  tarefa na preparacao, com a sugestao gerada como valor inicial e ID repetido
+  recusado no campo. Verificacao: `npm test`, `npm run lint` e
+  `npm run typecheck`. Nao verificado: janela Electron real.
+
 - Issue 192 (E5, REQ-09, REQ-10) no PR #196: rotulo da raia do
   Gantt e do SVG so com o ID, sem "Tarefa" (DEC-64, aceita, revisa DEC-48), texto de periodo da
   aperiodica e da esporadica na lista ("sem periodo", "intervalo minimo N") e
