@@ -155,3 +155,6 @@ skills-lock.json
 .superpowers
 .claude/*
 !.claude/settings.json
+
+# Versao enxuta para entrega (gerada por npm run submission)
+submission/
