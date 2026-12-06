@@ -2685,6 +2685,17 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
   "Aguardando ativacao"), sem regra alem do estado do nucleo; e a projecao de
   inspecao expoe `kind` e `serverKind`, que os formularios de edicao usam em vez
   de rederivar o tipo pelo ID e pelo sinal do periodo.
+- Acrescimo de 2026-12-06 (REQ-09, REQ-13; correcao, sem nova decisao;
+  aceito pelo usuario em 2026-12-06, PR #198): o
+  resultado do SVG e "final" (`isFinalSnapshot`) quando toda tarefa que nao e
+  servidor tem `task-finished`. Servidores nao emitem esse evento e nao contam
+  para o termino no nucleo (DEC-53, DEC-55 item 5), entao antes a simulacao
+  concluida com servidor saia "parcial". Sem tarefa que nao seja servidor, o
+  resultado segue parcial. As demais tarefas ainda exigem `task-finished`; o
+  nucleo tambem aceita tarefa concluida ou interrompida por edicao, o que esta
+  verificacao nao cobre (limitacao ja existente, fora desta correcao). A
+  nocao e calculada em `buildGanttModel` (`model.final`) e so `ganttSvg.ts` a
+  consome.
 
 ### DEC-59: Edicao no Projeto B (teste de escalonabilidade e tarefas aperiodica e esporadica)
 

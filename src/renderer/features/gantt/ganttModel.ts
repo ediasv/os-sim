@@ -338,13 +338,25 @@ function readySpans(
     return spans.filter((span) => span.end > span.start);
 }
 
-/** True when the last calculated state already ends every task (FE-18). */
+/**
+ * True when the last calculated state already ends every task (FE-18).
+ * Servers are ignored, as in the core: they create no jobs and never emit
+ * `task-finished`, so they cannot hold the end (REQ-13, DEC-53, DEC-55 item 5).
+ * Every other task still needs `task-finished`; the core also accepts tasks
+ * concluded or interrupted by an edit, which this check does not (FE-18).
+ */
 export function isFinalSnapshot(snapshot: Snapshot): boolean {
     const finished = new Set<TaskId>();
     for (const event of snapshot.events) {
         if (event.kind === 'task-finished') finished.add(event.taskId);
     }
-    return snapshot.tasks.length > 0 && finished.size === snapshot.tasks.length;
+    const counted = snapshot.tasks.filter(
+        (tcb) => tcb.definition.kind !== 'server',
+    );
+    return (
+        counted.length > 0 &&
+        counted.every((tcb) => finished.has(tcb.definition.id))
+    );
 }
 
 /** Instant a task ended (`task-finished`), or null while it goes on. */
