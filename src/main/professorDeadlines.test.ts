@@ -180,6 +180,14 @@ describe('professor: EDF, quantum 2, 1 CPU, U ~ 1,02', () => {
         // J(t02,6), que ja executava: DEC-16 (1) o mantem, sem sorteio.
         expect(of('deadline-miss')).toEqual([]);
         expect(of('tie-break')).toEqual([]);
+        // O job que ja executava segue em [277, 286); o recem-ativado so
+        // comeca depois dele.
+        const starts = (taskId: string, index: number) =>
+            s.executions
+                .filter((e) => e.job.taskId === taskId && e.job.index === index)
+                .map((e) => e.start);
+        expect(starts('t02', 6)).toContain(277);
+        expect(starts('t01', 8)).toEqual([286]);
         expect(findInconsistencies(s)).toEqual([]);
     });
 });
