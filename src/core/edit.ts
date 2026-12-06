@@ -27,7 +27,7 @@ import {
 } from './config';
 import { activateTask, rescheduleNextActivation } from './activation';
 import { defaultTaskColor } from './defaultColor';
-import { DEFAULT_TASK_PERIOD, maxJobs } from './domain';
+import { maxJobs } from './domain';
 import type {
     AlgorithmId,
     DeepReadonly,
@@ -53,9 +53,17 @@ import { sameTaskId, suggestTaskId, validateTaskId } from './taskId';
 import { serverKindOf, withDerivedShape } from './taskKind';
 
 /**
+ * Period of an included task that came without one. 0 = aperiodic, as in the
+ * file (REQ-06, DEC-53). DEC-60 is a proposal: if the user chooses the
+ * alternative, set this to `DEFAULT_TASK_PERIOD` and revert the hint in
+ * `editing/forms.ts` (the dialog already starts at that value).
+ */
+const OMITTED_PERIOD = 0;
+
+/**
  * A task to include: a `TaskDefinition` derived from `TaskInput` so a new
- * definition field cannot be forgotten here (DEC-46). A missing period takes
- * the default (DEC-29), a missing color is picked by the engine, and a missing
+ * definition field cannot be forgotten here (DEC-46). A missing period means
+ * aperiodic, as in the file (DEC-60, proposal), a missing color is picked by the engine, and a missing
  * ID is the suggested one: the highest number ever used plus one (DEC-48). A
  * typed ID must be valid text and never used before, even by a removed task.
  * Period 0 includes an aperiodic task and a negative one a sporadic task,
@@ -682,7 +690,7 @@ function includeTask(
         );
     }
     const listedPeriod =
-        input.period === undefined ? DEFAULT_TASK_PERIOD : input.period;
+        input.period === undefined ? OMITTED_PERIOD : input.period;
     if (
         (input.rawEvents ?? '') !== '' &&
         !(typeof listedPeriod === 'number' && listedPeriod < 0)
@@ -723,7 +731,7 @@ function includeTask(
                 : input.color,
         arrival: input.arrival as number,
         duration: input.duration as number,
-        period: input.period === undefined ? DEFAULT_TASK_PERIOD : input.period,
+        period: input.period === undefined ? OMITTED_PERIOD : input.period,
         deadline: input.deadline as number,
         rawEvents: input.rawEvents ?? '',
     };

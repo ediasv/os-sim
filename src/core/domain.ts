@@ -82,9 +82,9 @@ export const DEFAULT_CONFIG: SystemConfig = Object.freeze({
 });
 
 /**
- * Period suggested for a task created on the screen or by an edit without one
- * (DEC-29). The file loader no longer applies it: period 0 stays 0 and the task
- * is aperiodic (DEC-53).
+ * Period a task created on the screen starts from (DEC-29). Neither the file
+ * loader nor an inclusion without period applies it: absent or 0 stays 0 and
+ * the task is aperiodic (DEC-53; DEC-60, proposal, for the inclusion).
  */
 export const DEFAULT_TASK_PERIOD = 15;
 

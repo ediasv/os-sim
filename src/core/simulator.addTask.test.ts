@@ -129,12 +129,14 @@ describe('task inclusion (DEC-46)', () => {
         expect(sim.getEdits(3)).toEqual([]);
     });
 
-    it('gives the default period when none is informed (DEC-29)', () => {
+    it('includes an aperiodic task when no period is informed (DEC-60, proposal)', () => {
         const sim = make();
         advance(sim, 1);
         const { period: _period, ...withoutPeriod } = newTask({ arrival: 1 });
         edit(sim, { kind: 'addTask', task: withoutPeriod });
-        expect(sim.getCurrentSnapshot().tasks[1].definition.period).toBe(15);
+        const { definition } = sim.getCurrentSnapshot().tasks[1];
+        expect(definition.period).toBe(0);
+        expect(definition.kind).toBe('aperiodic');
         expect(ids(sim)).toEqual(['1', '2']);
     });
 

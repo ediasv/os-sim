@@ -223,7 +223,7 @@ export function addTaskForm(suggestedId: string, tick: number): FormSpec {
                 key: 'period',
                 label: 'Período',
                 unit: 'ticks',
-                hint: 'Ticks entre ativações (≥ 1). 0 cria tarefa aperiódica (executa uma vez); negativo cria esporádica, e o valor absoluto é o intervalo mínimo entre chegadas. Em branco usa 15.',
+                hint: 'Ticks entre ativações (≥ 1). 0 cria tarefa aperiódica (executa uma vez); negativo cria esporádica, e o valor absoluto é o intervalo mínimo entre chegadas. Em branco cria aperiódica, como 0 (o campo já vem com 15).',
             },
             {
                 key: 'rawEvents',

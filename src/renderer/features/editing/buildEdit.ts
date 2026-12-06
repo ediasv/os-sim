@@ -44,7 +44,7 @@ export interface SystemDraft {
 }
 
 /**
- * Blank `id`, `color` and `period` are left to the core (DEC-29, DEC-48).
+ * Blank `id`, `color` and `period` are left to the core (DEC-60 proposal, DEC-48).
  * `rawEvents` is the list of instants of a sporadic task (negative period).
  */
 export interface AddTaskDraft {

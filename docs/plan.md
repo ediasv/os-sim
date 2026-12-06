@@ -858,6 +858,11 @@ Issues `[Docs]`, sem fase no Project.
        E/S fora do escopo. Proximo passo: conferir a janela Electron com a demo 11,
        aprovar DEC-53 a DEC-59 e abrir as issues no GitHub Project.
 
+- Periodo em branco no dialogo de tarefa (DEC-60, **proposta**, 2026-12-06;
+  REQ-03, REQ-05, REQ-06, REQ-11). Em branco na inclusao passa a criar aperiodica
+  como no arquivo (antes 15, periodica). Aguarda aceitacao do usuario; a
+  alternativa e a troca estao na DEC-60. Verificacao: ver o PR.
+
 - #147 implementada, aguardando revisao (2026-11-08): parar a simulacao quando
   so restarem tarefas suspensas (DEC-52). Objetivo: evitar que "Avancar tick"
   avance o relogio sem fim. Escopo: progresso `suspended` no nucleo, recusa de

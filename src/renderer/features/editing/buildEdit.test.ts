@@ -146,7 +146,7 @@ describe('buildAddTask', () => {
         rawEvents: '',
     };
 
-    it('leaves a blank ID, color and period to the core (DEC-29, DEC-48)', () => {
+    it('leaves a blank ID, color and period to the core (DEC-60 proposal, DEC-48)', () => {
         const result = buildAddTask(draft);
         if (!result.ok) throw new Error('expected a built edit');
         expect(result.edit.items).toEqual([
