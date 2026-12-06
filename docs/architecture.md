@@ -2191,7 +2191,8 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
   U+FFFD apenas no SVG, pois nao podem ser representados no documento. No
   rotulo da raia, um ID que nao cabe (mais de 3
   caracteres depois de "Tarefa ") perde o prefixo e e cortado com
-  reticencias, e o ID inteiro fica na dica da raia.
+  reticencias, e o ID inteiro fica na dica da raia (revisto por DEC-64,
+  aceita: o rotulo e so o ID, sem o prefixo "Tarefa").
 - Edicao: o identificador de um item de edicao e procurado pelo texto exato
   (diferente da unicidade, que ignora caixa), e so aceita texto; outro tipo
   e recusado ("deve ser um texto"). Quem edita escolhe a tarefa na lista.
@@ -2315,6 +2316,31 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
   a cada tick, ao custo de mais lentidao em execucoes com muitos passos.
 - Ao fim, a interface mostra aviso com o resultado: concluida (tick final) ou
   bloqueada (tick, motivo e jobs informados pelo nucleo).
+
+### DEC-61: Executar tudo cede a janela por tempo decorrido
+
+- Estado: proposta de 2026-12-06; aceita em 2026-12-06 pelo usuario. Revisa a
+  DEC-51 no que ela fixa a cessao por quantidade (um passo por turno), que o
+  usuario havia escolhido. Requisitos: REQ-04, REQ-10. Nao muda resultado, historico
+  nem o contrato de `runAll(maxSteps)`.
+- Problema: um passo por turno custa um quadro por tick (cerca de 16 ms no
+  aplicativo), embora o nucleo calcule um passo em cerca de 0,15 ms. Medido no
+  aplicativo Electron (Xvfb, Node 22): demo 01 (3250 ticks) 68,7 s e demo 08
+  (457 ticks) 3,5 s; sem indicacao de quanto falta.
+- Decisao proposta: a interface continua chamando `runAll` com um passo
+  (`RUN_CHUNK_STEPS = 1`), mas repete a chamada dentro do mesmo turno enquanto
+  nao passar `RUN_FRAME_BUDGET_MS` (12 ms, cerca de um quadro a 60 Hz) e so
+  entao cede a janela. Todo turno calcula ao menos um passo. Mesma sequencia de
+  passos, mesmo historico, "Voltar tick" e controles indisponiveis durante a
+  execucao como na DEC-51; sem barra de progresso nem cancelamento (DEC-49).
+- Justificativa: o orcamento por tempo limita quanto a janela fica sem responder
+  (cerca de um quadro de calculo por turno) independentemente do tamanho da
+  simulacao, e a duracao total passa a depender do nucleo e da pintura, nao de
+  um quadro por tick.
+- Alternativas: bloco fixo de passos (descartado pelo usuario na DEC-51, pois a
+  janela responderia menos em passos caros); exibir progresso (nao feito aqui,
+  alteraria a interface alem do pedido).
+- Verificacao e medicao: ver "Trabalho atual" no plano.
 
 ### DEC-52: Ultimas tarefas restantes suspensas
 
@@ -2722,7 +2748,7 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
 
 ### DEC-62: Demos de prazo perdido e de servidores, e aviso de servidor recusado
 
-- Estado: proposta em 2026-12-06 (aguarda aceitacao do usuario). Requisitos:
+- Estado: aceita pelo usuario em 2026-12-06 (PR #195, issue #190). Requisitos:
   REQ-08, REQ-12, REQ-13. Relacionada a DEC-54, DEC-55 e DEC-59.
 - Problema: com o teste de escalonabilidade na carga (DEC-54), os demos 03 e 07
   carregam com uma tarefa so, entao a perda de prazo descrita no README nao
@@ -2730,10 +2756,10 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
   servidor sob RM. O aviso de um servidor recusado falava so da tarefa, nao de
   que as aperiodicas e esporadicas passam a concorrer direto com as periodicas
   (DEC-55 item 5).
-- Decisao proposta:
+- Decisao:
     1. Manter os demos 01 a 11 sem mudanca; o README passa a dizer o que a
        interface mostra em 03 e 07 (uma tarefa carregada, as demais recusadas).
-       Trocar 03 e 07 por variantes que passem no teste fica em aberto.
+       O usuario decidiu manter 03 e 07 como estao.
     2. Acrescentar os demos 13 (perda de prazo que passa no teste: RM, A com
        prazo 3 e duracao 5) e 14 a 17 (um por servidor: BS, PS, DS e SS, sem
        recusa), com resultado derivado a mao e conferido por
@@ -2745,5 +2771,47 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
        uma mensagem que os testes fixam; o teto e a formula de DEC-54 nao mudam.
 - Alternativas descartadas: relaxar o teste para os demos 03 e 07 (fora do
   escopo, DEC-54); trocar os demos antigos sem acordo.
-- Pendente com o usuario: manter 03 e 07 como estao (proposta) ou substitui-los;
-  aceitar o novo texto do aviso.
+- Decidido pelo usuario: manter 03 e 07 e aceitar o novo texto do aviso.
+
+### DEC-64: Rotulo da raia e so o ID, sem o prefixo "Tarefa"
+
+- Estado: aceita pelo usuario em 2026-12-06 (issue 192). Requisitos: REQ-09,
+  REQ-10. Revisa o item "Rotulos" de DEC-48.
+- Contexto: DEC-48 mandava que um ID com mais de 3 caracteres depois de
+  "Tarefa " perdesse o prefixo e fosse cortado com reticencias. A implementacao
+  cortava ate o ID que cabe sozinho: `Ps02`, `a003` e `esp02` (IDs do exemplo do
+  professor, demo 11) saiam como "Ps02...", "a003...", "esp02..." na tela e no
+  SVG, embora o professor identifique as tarefas pelo ID (A.2.5). Com o prefixo
+  so nos IDs curtos, as raias ficavam desiguais ("Tarefa t01" ao lado de
+  "Ps02").
+- Decisao: regra unica em `laneLabel` (`gantt/geometry.ts`), usada pela tela e
+  pelo SVG, com a largura util da coluna de rotulos (66 px, fonte de 12 px):
+    1. o rotulo e so o ID, em todas as raias, quando cabe (ate cerca de 10
+       caracteres, cobrindo os 6 pedidos);
+    2. senao o ID cortado com reticencias e "Tarefa <id>" na dica (DEC-48).
+- Alternativas descartadas: manter "Tarefa <id>" nos IDs curtos (raias
+  desiguais); alargar a coluna de rotulos (muda a geometria do Figma e o SVG de
+  todas as configuracoes); reduzir a fonte (perde legibilidade).
+- Consequencias: o SVG de todas as configuracoes muda (rotulos sem o prefixo);
+  `numericIds.golden.test.ts` teve o hash refeito. Verificacao:
+  `geometry.test.ts`, `ganttSvg.test.ts`, `GanttChart.test.ts`.
+
+### DEC-65: A lista de tarefas do painel esquerdo nao esvazia ao iniciar
+
+- Estado: aceita pelo usuario em 2026-12-06 (issue 192). Requisitos: REQ-09,
+  REQ-10.
+- Contexto: `draftTasks` (`useWorkspace.ts`) devolvia lista vazia depois do
+  inicio; o painel esquerdo ficava so com "Adicionar tarefa" e as tarefas so
+  apareciam no painel de inspecao. O esvaziamento era intencional no codigo,
+  mas nenhuma decisao o registrava, e o usuario o considerou um defeito.
+- Decisao: `listedTasks` lista as tarefas do rascunho antes do inicio e as do
+  snapshot depois (inclui tarefas incluidas ou removidas por edicao, DEC-46),
+  de modo que a lista acompanha `taskCount`. Depois do inicio a lista e so de
+  consulta: nenhum cartao fica selecionado e `selectTask` e ignorado, pois a
+  selecao serve a "Editar tarefa", que so existe na preparacao; a edicao em
+  execucao continua no painel de inspecao.
+- Alternativas descartadas: registrar o esvaziamento como intencional (deixa o
+  painel quase vazio na tela principal); tornar os cartoes selecionaveis em
+  execucao (duplica a selecao do painel de inspecao).
+- Verificacao: `useWorkspace.edit.test.ts` (lista e `taskCount` acompanham o
+  snapshot) e `App.test.ts` (a lista nao muda ao iniciar).

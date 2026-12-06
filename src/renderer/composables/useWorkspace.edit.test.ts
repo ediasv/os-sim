@@ -229,6 +229,37 @@ describe('useWorkspace refusals by edit type (#37 criterion 2)', () => {
     });
 });
 
+describe('useWorkspace listed tasks (#192)', () => {
+    it('lists the prepared tasks before the start and the snapshot tasks after it', async () => {
+        const workspace = await started(TWO_TASKS, 0);
+
+        expect(workspace.listedTasks.value.map((task) => task.id)).toEqual([
+            '1',
+            '2',
+        ]);
+    });
+
+    it('follows tasks added and removed while running, not the file as loaded', async () => {
+        const workspace = await started(TWO_TASKS, 1);
+        workspace.handle('add-task');
+        workspace.submitEditor({
+            ...workspace.editor.value!.initial,
+            arrival: '9',
+            duration: '2',
+            deadline: '6',
+        });
+
+        expect(workspace.listedTasks.value.map((task) => task.id)).toEqual([
+            '1',
+            '2',
+            '3',
+        ]);
+        expect(workspace.listedTasks.value).toHaveLength(
+            workspace.taskCount.value,
+        );
+    });
+});
+
 describe('useWorkspace adding and removing tasks (#37, DEC-29, DEC-48)', () => {
     it('adds a task with the suggested ID and the default period 15', async () => {
         const workspace = await started(TWO_TASKS, 2);

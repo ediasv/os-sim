@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ConfigFileResult } from '../../shared/configFile';
 import type { ImageFileResult } from '../../shared/imageFile';
 import { currentError, dismissError } from '../errors';
-import { useWorkspace } from './useWorkspace';
+import { RUN_FRAME_BUDGET_MS, useWorkspace } from './useWorkspace';
 
 // Lets a test make `next` fail like a core refusal, which no short
 // configuration reaches (the core only refuses past its length limit).
@@ -431,6 +431,92 @@ describe('useWorkspace run to end (#36, DEC-49, DEC-51)', () => {
         expect(workspace.running.value).toBe(false);
         expect(workspace.available.value.has('step-forward')).toBe(true);
     }, 20000);
+
+    describe('yielding by elapsed time (DEC-61)', () => {
+        /**
+         * A fake clock that advances `stepMs` on every reading and a yield that
+         * only counts turns, so no assertion depends on wall-clock time.
+         */
+        function paced(stepMs: number) {
+            let time = 0;
+            const turns: number[] = [];
+            let readings = 0;
+            return {
+                turns,
+                pacing: {
+                    now: () => {
+                        readings += 1;
+                        time += stepMs;
+                        return time;
+                    },
+                    yieldToUi: () => {
+                        turns.push(readings);
+                        return Promise.resolve();
+                    },
+                },
+            };
+        }
+
+        async function preparedWith(
+            pacing: Parameters<typeof useWorkspace>[0],
+        ) {
+            stubFile(loaded(LONG_RUN));
+            const workspace = useWorkspace(pacing);
+            workspace.handle('load-config');
+            await vi.waitFor(() =>
+                expect(workspace.taskCount.value).toBeGreaterThan(0),
+            );
+            return workspace;
+        }
+
+        const finished = (workspace: ReturnType<typeof useWorkspace>) =>
+            vi.waitFor(() =>
+                expect(workspace.notices.value[0]?.title).toBe(
+                    'Simulação concluída',
+                ),
+            );
+
+        it('computes several steps per turn and yields only once the frame budget is spent', async () => {
+            // Each clock reading costs a quarter of the budget: a turn reads
+            // the clock once to start and once per step, so it runs 4 steps.
+            const { turns, pacing } = paced(RUN_FRAME_BUDGET_MS / 4);
+            const workspace = await preparedWith(pacing);
+
+            workspace.handle('run-all');
+            await finished(workspace);
+
+            const steps = workspace.clock.value!;
+            expect(steps).toBeGreaterThan(8);
+            expect(turns.length).toBe(Math.floor(steps / 4));
+            expect(turns.length).toBeLessThan(steps);
+        });
+
+        it('always computes at least one step per turn, even when the clock jumps past the budget', async () => {
+            const { turns, pacing } = paced(RUN_FRAME_BUDGET_MS * 10);
+            const workspace = await preparedWith(pacing);
+
+            workspace.handle('run-all');
+            await finished(workspace);
+
+            expect(turns.length).toBe(workspace.clock.value! - 1);
+        });
+
+        it('keeps the same step sequence and history as stepping one tick at a time', async () => {
+            const { pacing } = paced(RUN_FRAME_BUDGET_MS / 3);
+            const workspace = await preparedWith(pacing);
+            workspace.handle('run-all');
+            await finished(workspace);
+
+            const manual = await preparedWith({});
+            while (manual.clock.value !== workspace.clock.value) {
+                manual.handle('step-forward');
+            }
+
+            expect(workspace.history.value).toEqual(manual.history.value);
+            workspace.handle('step-back');
+            expect(workspace.clock.value).toBe(manual.clock.value! - 1);
+        });
+    });
 
     it('keeps the recorded steps so Voltar tick works after the run', async () => {
         const workspace = await prepared();

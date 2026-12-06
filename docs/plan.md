@@ -823,12 +823,18 @@ Issues `[Docs]`, sem fase no Project.
 ## Trabalho atual
 
 - Demos de prazo perdido e de servidores sob o teste de escalonabilidade
-  (issue #190, PR #195, REQ-08, REQ-12, REQ-13; DEC-62 proposta): demos 13 a 17,
+  (issue #190, PR #195, REQ-08, REQ-12, REQ-13; DEC-62 aceita): demos 13 a 17,
   README dos cenarios com o que a interface mostra em 03 e 07 e aviso de servidor
   recusado com a consequencia. Demos 01 a 11 mantidos. Verificacao: `npm test`,
   `npm run lint` e `npm run typecheck` (ver resultado no PR); nao verificado: a
   marca de perda no Gantt e os servidores na janela Electron.
-  Pendente: o usuario decide manter ou trocar 03 e 07 e aceitar DEC-62.
+  Decidido pelo usuario: manter 03 e 07 e aceitar o novo texto do aviso.
+- Issue 192 (E5, REQ-09, REQ-10) no PR #196: rotulo da raia do
+  Gantt e do SVG so com o ID, sem "Tarefa" (DEC-64, aceita, revisa DEC-48), texto de periodo da
+  aperiodica e da esporadica na lista ("sem periodo", "intervalo minimo N") e
+  lista da esquerda que nao esvazia ao iniciar (DEC-65, aceita).
+  Verificacao: `npm test`, `npm run lint` e `npm run typecheck`. Nao
+  verificado: janela Electron real.
 
 - Projeto B implementado e publicado como pilha de 10 PRs em rascunho, #150 a
   #159 (2026-12-03; pilha em 2026-12-04; defesa B em 2026-12-07). Objetivo: B.1 a B.4 (tarefas aperiodica e esporadica, servidores
@@ -865,6 +871,14 @@ Issues `[Docs]`, sem fase no Project.
        intervalo minimo violado como erro ou aviso (`parseSporadicEvents`); mutex e
        E/S fora do escopo. Proximo passo: conferir a janela Electron com a demo 11,
        aprovar DEC-53 a DEC-59 e abrir as issues no GitHub Project.
+
+- Executar tudo em simulacoes longas (issue 3 do rascunho; DEC-61 aceita,
+  revisa a DEC-51; REQ-04, REQ-10): ceder a janela por tempo decorrido (12 ms)
+  em vez de um passo por turno. Medido no aplicativo (Xvfb, Node 22): demo 01
+  68,7 s -> 2,2 a 2,7 s; demo 08 3,5 s -> 0,5 s; SVG exportado identico (sem o
+  "exportado em"). Verificacao: `npm test`, `npm run lint`, `npm run typecheck`
+  (ver PR). DEC-61 aceita pelo usuario em 2026-12-06. Aguardando: alvo de tempo
+  (proposta: demo 01 abaixo de 5 s; medido ~2,4 s) pelo usuario.
 
 - #147 implementada, aguardando revisao (2026-11-08): parar a simulacao quando
   so restarem tarefas suspensas (DEC-52). Objetivo: evitar que "Avancar tick"

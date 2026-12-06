@@ -45,7 +45,7 @@ teto de utilizacao (aviso com U antes, U com a tarefa e teto). Por isso `03`
 o teste de cada um continua rodando o motor sobre o arquivo sem o teste do
 carregador, para mostrar a perda de prazo. `02` (EDF, U = 1,0) passa.
 
-**O que a interface mostra em `03` e `07` (DEC-62, proposta):** com o teste
+**O que a interface mostra em `03` e `07` (DEC-62, aceita):** com o teste
 ativo, `03` carrega so a tarefa 1 (a 2 e recusada, U 1,0 contra o teto
 0,828) e `07` so a tarefa 1 (as tarefas 2 e 3 sao recusadas). Cada recusa
 aparece como aviso com U antes, U com a tarefa e teto. Logo, a perda de prazo de

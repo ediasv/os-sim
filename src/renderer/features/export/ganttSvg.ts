@@ -51,6 +51,7 @@ import {
     LABEL_WIDTH,
     LANE_HEIGHT,
     laneHeight as laneHeightFor,
+    laneLabel,
     MARKER,
     MARKER_OFFSET,
     MARKER_STEP,
@@ -146,25 +147,12 @@ const escapeXml = (text: string): string =>
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
 
-/** Room for the lane label: the label column minus the color chip and a gap. */
-const LANE_LABEL_WIDTH = LABEL_WIDTH - 18 - 6;
-const LANE_LABEL_SIZE = 12;
-
-/**
- * Lane label of a task, already escaped. A long text ID (DEC-48) would run
- * into the bars, so it is cut with an ellipsis and the whole ID goes in a
- * tooltip; short and numeric IDs keep the plain "Tarefa <id>" label.
- */
-function laneLabel(id: string): string {
-    const full = `Tarefa ${id}`;
-    if (textWidth(full, LANE_LABEL_SIZE) <= LANE_LABEL_WIDTH) {
-        return escapeXml(full);
-    }
-    const room = Math.floor(LANE_LABEL_WIDTH / (LANE_LABEL_SIZE * 0.55));
-    const cut = `${Array.from(id)
-        .slice(0, room - 1)
-        .join('')}…`;
-    return `${escapeXml(cut)}<title>${escapeXml(full)}</title>`;
+/** Lane label of a task, already escaped; see `laneLabel` for the rule. */
+function laneLabelSvg(id: string): string {
+    const { text, full } = laneLabel(id);
+    return full === null
+        ? escapeXml(text)
+        : `${escapeXml(text)}<title>${escapeXml(full)}</title>`;
 }
 
 const two = (n: number): string => String(n).padStart(2, '0');
@@ -360,7 +348,7 @@ export function buildGanttSvg(
             `<g data-task="${escapeXml(id)}">`,
             grid(top, laneHeight(id)),
             `<rect x="${laneX}" y="${top + 16}" width="12" height="12" rx="3" fill="${color}"/>`,
-            `<text x="${laneX + 18}" y="${top + 26}" font-size="12" font-weight="500" fill="${THEME.text}">${laneLabel(id)}</text>`,
+            `<text x="${laneX + 18}" y="${top + 26}" font-size="12" font-weight="500" fill="${THEME.text}">${laneLabelSvg(id)}</text>`,
         );
         for (const span of lane.ready) {
             out.push(
