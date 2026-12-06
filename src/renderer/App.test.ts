@@ -130,6 +130,23 @@ describe('App', () => {
             ).toBeDefined();
         });
 
+        it('keeps the side list of tasks after the start, none of them selected (#192)', async () => {
+            const wrapper = mount(App);
+            await loadFile(wrapper);
+            const cards = () => wrapper.findAll('.task-panel__card');
+            const before = cards().map((card) => card.text());
+            expect(before.length).toBeGreaterThan(0);
+
+            await button(wrapper, 'Avançar tick').trigger('click');
+
+            expect(cards().map((card) => card.text())).toEqual(before);
+            expect(
+                cards().some(
+                    (card) => card.attributes('aria-pressed') === 'true',
+                ),
+            ).toBe(false);
+        });
+
         it('"Exportar SVG" is enabled once started and saves the whole history', async () => {
             const saveImageFile = vi
                 .fn()

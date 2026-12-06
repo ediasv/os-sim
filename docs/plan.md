@@ -822,10 +822,10 @@ Issues `[Docs]`, sem fase no Project.
 
 ## Trabalho atual
 
-- Issue 192 (E5, REQ-09, REQ-10) em PR rascunho (#196): rotulo da raia do
-  Gantt e do SVG so com o ID, sem "Tarefa" (DEC-64, proposta, revisa DEC-48) e texto de periodo da
-  aperiodica e da esporadica na lista ("sem periodo", "intervalo minimo N").
-  Lista da esquerda vazia ao iniciar: investigada, nao alterada; ver o PR.
+- Issue 192 (E5, REQ-09, REQ-10) no PR #196: rotulo da raia do
+  Gantt e do SVG so com o ID, sem "Tarefa" (DEC-64, aceita, revisa DEC-48), texto de periodo da
+  aperiodica e da esporadica na lista ("sem periodo", "intervalo minimo N") e
+  lista da esquerda que nao esvazia ao iniciar (DEC-65, aceita).
   Verificacao: `npm test`, `npm run lint` e `npm run typecheck`. Nao
   verificado: janela Electron real.
 

@@ -20,10 +20,10 @@ export interface PreparedTask {
     readonly kind?: TaskKind;
 }
 
-// Side panel for the tasks. While preparing it lists them as cards, one
-// selected, with the edit and add buttons (Figma "Tela — Pronta para
-// iniciar"); once the simulation runs, the inspection panel lists them and
-// only the count remains here. Selecting reports the id and decides nothing.
+// Side panel for the tasks. It lists them as cards, with the edit and add
+// buttons (Figma "Tela — Pronta para iniciar"): the prepared tasks, and once
+// the simulation runs those of the snapshot, so the list does not empty on
+// start (#192). Selecting reports the id and decides nothing.
 // Outer padding belongs to WorkspaceLayout's sidebar region.
 withDefaults(
     defineProps<{
