@@ -857,6 +857,11 @@ Issues `[Docs]`, sem fase no Project.
        intervalo minimo violado como erro ou aviso (`parseSporadicEvents`); mutex e
        E/S fora do escopo. Proximo passo: conferir a janela Electron com a demo 11,
        aprovar DEC-53 a DEC-59 e abrir as issues no GitHub Project.
+    6. Correcao (REQ-09, REQ-13; DEC-58, acrescimo de 2026-12-06): o SVG de
+       simulacao concluida com servidor sai "final", nao "parcial"
+       (`isFinalSnapshot` ignora servidores). Demo 11 ate o fim: "(final)"; demo
+       11 no tick 20: "(parcial)"; demo 08 inalterado. Nao verificado: janela
+       Electron.
 
 - #147 implementada, aguardando revisao (2026-11-08): parar a simulacao quando
   so restarem tarefas suspensas (DEC-52). Objetivo: evitar que "Avancar tick"
