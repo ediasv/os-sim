@@ -2318,9 +2318,9 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
 
 ### DEC-61: Executar tudo cede a janela por tempo decorrido
 
-- Estado: proposta de 2026-12-06; **aguarda aceite do usuario**. Revisa a
+- Estado: proposta de 2026-12-06; aceita em 2026-12-06 pelo usuario. Revisa a
   DEC-51 no que ela fixa a cessao por quantidade (um passo por turno), que o
-  usuario escolheu. Requisitos: REQ-04, REQ-10. Nao muda resultado, historico
+  usuario havia escolhido. Requisitos: REQ-04, REQ-10. Nao muda resultado, historico
   nem o contrato de `runAll(maxSteps)`.
 - Problema: um passo por turno custa um quadro por tick (cerca de 16 ms no
   aplicativo), embora o nucleo calcule um passo em cerca de 0,15 ms. Medido no

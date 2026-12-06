@@ -858,12 +858,13 @@ Issues `[Docs]`, sem fase no Project.
        E/S fora do escopo. Proximo passo: conferir a janela Electron com a demo 11,
        aprovar DEC-53 a DEC-59 e abrir as issues no GitHub Project.
 
-- Executar tudo em simulacoes longas (issue 3 do rascunho; DEC-61 proposta,
+- Executar tudo em simulacoes longas (issue 3 do rascunho; DEC-61 aceita,
   revisa a DEC-51; REQ-04, REQ-10): ceder a janela por tempo decorrido (12 ms)
   em vez de um passo por turno. Medido no aplicativo (Xvfb, Node 22): demo 01
   68,7 s -> 2,2 a 2,7 s; demo 08 3,5 s -> 0,5 s; SVG exportado identico (sem o
   "exportado em"). Verificacao: `npm test`, `npm run lint`, `npm run typecheck`
-  (ver PR). Aguardando: aceite da DEC-61 e alvo de tempo pelo usuario.
+  (ver PR). DEC-61 aceita pelo usuario em 2026-12-06. Aguardando: alvo de tempo
+  (proposta: demo 01 abaixo de 5 s; medido ~2,4 s) pelo usuario.
 
 - #147 implementada, aguardando revisao (2026-11-08): parar a simulacao quando
   so restarem tarefas suspensas (DEC-52). Objetivo: evitar que "Avancar tick"

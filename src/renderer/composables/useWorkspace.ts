@@ -53,7 +53,7 @@ export const RUN_CHUNK_STEPS = 1;
 
 /**
  * Time one turn of "Executar tudo" may compute before yielding to the window
- * (DEC-61, proposal revising DEC-51): about one frame at 60 Hz, so input and
+ * (DEC-61, which revises DEC-51): about one frame at 60 Hz, so input and
  * painting still get a turn roughly every frame however long the run is.
  */
 export const RUN_FRAME_BUDGET_MS = 12;
