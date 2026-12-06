@@ -118,3 +118,19 @@ describe('buildGanttModel with servers', () => {
         expect(none.extraLegend).not.toContain('server-run');
     });
 });
+
+describe('final result with servers (REQ-13, DEC-53)', () => {
+    // The server never emits `task-finished`, so it cannot hold the end.
+    it('counts a finished simulation with a server as final', () => {
+        expect(buildGanttModel(simulate(WITH_SERVER, 200)).final).toBe(true);
+    });
+
+    it('keeps a simulation stopped midway as partial', () => {
+        expect(buildGanttModel(simulate(WITH_SERVER, 2)).final).toBe(false);
+    });
+
+    it('is not final while only servers exist', () => {
+        const only = `RM;5;1\nPS1;005500;0;3;6;6;`;
+        expect(buildGanttModel(simulate(only, 0)).final).toBe(false);
+    });
+});

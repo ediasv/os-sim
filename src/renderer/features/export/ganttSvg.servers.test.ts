@@ -82,3 +82,17 @@ describe('buildGanttSvg with servers', () => {
         expect(long).toContain('data-served-by="PS1"');
     });
 });
+
+describe('buildGanttSvg final label with servers (REQ-09, REQ-13)', () => {
+    it('exports a finished simulation without "resultado parcial"', () => {
+        const svg = buildGanttSvg(simulate(WITH_SERVER, 200));
+        expect(svg).not.toContain('resultado parcial');
+        expect(svg).toContain('(final)');
+    });
+
+    it('exports a simulation stopped midway as partial', () => {
+        const svg = buildGanttSvg(simulate(WITH_SERVER, 2));
+        expect(svg).toContain('resultado parcial');
+        expect(svg).toContain('(parcial)');
+    });
+});
