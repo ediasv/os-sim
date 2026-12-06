@@ -34,7 +34,7 @@ function load(name: string) {
 
 /**
  * The configuration as the engine would run it without the schedulability
- * test of the loader (DEC-54). Demos 03 and 07 are overload scenarios: the
+ * test of the loader (DEC-54). Demos 03, 07 and 12 are overload scenarios: the
  * loader refuses their last tasks, but the engine behaviour they show (a missed
  * deadline that keeps running) is still checked here.
  */
@@ -112,6 +112,7 @@ describe('demoConfigs: the directory', () => {
             '09-erros-diagnosticos.txt',
             '10-erros-sintaxe.txt',
             '11-projeto-b-exemplo-professor.txt',
+            '12-edf-prazos-professor.txt',
         ]);
     });
 
@@ -130,6 +131,7 @@ describe('demoConfigs: the directory', () => {
     it.each([
         ['03-rm-figura-2-6.txt', ['2'], ['1']],
         ['07-sobrecarga-prazo-perdido.txt', ['2', '3'], ['1']],
+        ['12-edf-prazos-professor.txt', ['t05'], ['t01', 't02', 't03', 't04']],
     ])(
         'loads %s refusing %j in the schedulability test (DEC-54)',
         (name, refused, kept) => {
