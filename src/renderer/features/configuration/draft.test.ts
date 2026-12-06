@@ -209,6 +209,22 @@ describe('saveTask', () => {
         expect(base.tasks).toHaveLength(1);
     });
 
+    it('says a refused server leaves the requests competing with the periodic tasks, and a periodic task does not', () => {
+        const base = withTasks(task('2', 'AAAAAA', { duration: 6 }));
+        const refuse = (id: string) => {
+            const result = saveTask(
+                base,
+                { ...values, id, duration: 3, period: 10, deadline: 10 },
+                null,
+            );
+            return !result.ok ? result.issues[0].message : '';
+        };
+        const consequence = 'concorrer direto com as periódicas';
+
+        expect(refuse('PS1')).toContain(consequence);
+        expect(refuse('3')).not.toContain(consequence);
+    });
+
     it('judges an edited task against the others, not against itself', () => {
         const base = withTasks(
             task('1', 'AAAAAA', { duration: 4 }),

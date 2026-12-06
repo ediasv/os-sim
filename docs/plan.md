@@ -823,9 +823,11 @@ Issues `[Docs]`, sem fase no Project.
 ## Trabalho atual
 
 - Demos de prazo perdido e de servidores sob o teste de escalonabilidade
-  (issue 4 do rascunho, REQ-08, REQ-12, REQ-13; DEC-62 proposta): demos 13 a 17,
+  (issue #190, PR #195, REQ-08, REQ-12, REQ-13; DEC-62 proposta): demos 13 a 17,
   README dos cenarios com o que a interface mostra em 03 e 07 e aviso de servidor
-  recusado com a consequencia. Demos 01 a 11 mantidos. Verificacao: ver o PR.
+  recusado com a consequencia. Demos 01 a 11 mantidos. Verificacao: `npm test`,
+  `npm run lint` e `npm run typecheck` (ver resultado no PR); nao verificado: a
+  marca de perda no Gantt e os servidores na janela Electron.
   Pendente: o usuario decide manter ou trocar 03 e 07 e aceitar DEC-62.
 
 - Projeto B implementado e publicado como pilha de 10 PRs em rascunho, #150 a
