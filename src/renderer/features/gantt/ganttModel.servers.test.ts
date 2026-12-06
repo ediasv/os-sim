@@ -129,6 +129,11 @@ describe('final result with servers (REQ-13, DEC-53)', () => {
         expect(buildGanttModel(simulate(WITH_SERVER, 2)).final).toBe(false);
     });
 
+    // At tick 20 A1 and A2 are done and PS1 is idle; only P1 is still going.
+    it('stays partial while a non-server task is unfinished', () => {
+        expect(buildGanttModel(simulate(WITH_SERVER, 20)).final).toBe(false);
+    });
+
     it('is not final while only servers exist', () => {
         const only = `RM;5;1\nPS1;005500;0;3;6;6;`;
         expect(buildGanttModel(simulate(only, 0)).final).toBe(false);

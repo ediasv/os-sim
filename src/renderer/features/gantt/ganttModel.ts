@@ -340,8 +340,10 @@ function readySpans(
 
 /**
  * True when the last calculated state already ends every task (FE-18).
- * Servers are left out like in the core: they create no jobs and never emit
+ * Servers are ignored, as in the core: they create no jobs and never emit
  * `task-finished`, so they cannot hold the end (REQ-13, DEC-53, DEC-55 item 5).
+ * Every other task still needs `task-finished`; the core also accepts tasks
+ * concluded or interrupted by an edit, which this check does not (FE-18).
  */
 export function isFinalSnapshot(snapshot: Snapshot): boolean {
     const finished = new Set<TaskId>();

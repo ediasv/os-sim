@@ -2664,7 +2664,11 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
   servidor tem `task-finished`. Servidores nao emitem esse evento e nao contam
   para o termino no nucleo (DEC-53, DEC-55 item 5), entao antes a simulacao
   concluida com servidor saia "parcial". Sem tarefa que nao seja servidor, o
-  resultado segue parcial. Unico uso na interface: `ganttSvg.ts`.
+  resultado segue parcial. As demais tarefas ainda exigem `task-finished`; o
+  nucleo tambem aceita tarefa concluida ou interrompida por edicao, o que esta
+  verificacao nao cobre (limitacao ja existente, fora desta correcao). A
+  nocao e calculada em `buildGanttModel` (`model.final`) e so `ganttSvg.ts` a
+  consome.
 
 ### DEC-59: Edicao no Projeto B (teste de escalonabilidade e tarefas aperiodica e esporadica)
 
