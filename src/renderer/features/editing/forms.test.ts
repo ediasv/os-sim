@@ -209,6 +209,14 @@ describe('addTaskForm', () => {
         const { initial } = addTaskForm('3', 8);
         expect(initial).toMatchObject({ id: '3', arrival: '8', period: '15' });
     });
+
+    it('says a blank period creates an aperiodic task, as the core does (DEC-60 proposal)', () => {
+        const { fields } = addTaskForm('3', 8);
+        expect(field(fields, 'period').hint).toContain(
+            'Em branco cria aperiódica',
+        );
+        expect(field(fields, 'period').hint).not.toContain('usa 15');
+    });
 });
 
 describe('draft readers', () => {

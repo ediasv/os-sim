@@ -2719,3 +2719,34 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
   `src/core/simulator.edit.schedulability.test.ts`, `src/core/edit.test.ts`,
   `src/renderer/features/editing/*.test.ts`,
   `src/renderer/features/configuration/*.test.ts` e `src/renderer/App.test.ts`.
+
+### DEC-60: Periodo em branco na inclusao de tarefa pelo dialogo
+
+- Estado: **proposta** em 2026-12-06; aguarda aceitacao do usuario. Requisitos:
+  REQ-03, REQ-05, REQ-06, REQ-11. Fonte: A.3.2 (valores padrao) e DEC-53, que
+  revogou DEC-29 na carga. Complementa DEC-53 item 7 e DEC-59 item 4.
+- Problema: no dialogo "Adicionar tarefa" (edicao durante a simulacao) o
+  periodo em branco virava 15 (`DEFAULT_TASK_PERIOD`, aplicado em `edit.ts`) e
+  criava tarefa periodica, enquanto o mesmo campo em branco no arquivo e
+  aperiodica e permanece 0 (REQ-06, DEC-53). A ajuda do campo dizia "Em branco
+  usa 15" e o comportamento a seguia; a ajuda tambem ja dizia que 0 cria
+  aperiodica.
+- Decisao proposta: periodo em branco na inclusao significa aperiodica (periodo
+  0), como no arquivo. O campo continua vindo preenchido com 15 como sugestao de
+  tarefa nova (A.3.2: valor padrao substituivel); so o campo apagado muda de
+  sentido. A ajuda diz "Em branco cria aperiodica, como 0 (o campo ja vem com
+  15)". A regra fica em `OMITTED_PERIOD` (`src/core/edit.ts`), unico ponto que
+  decide o periodo ausente em `addTask`; `buildAddTask` continua omitindo o
+  campo em branco.
+- Justificativa: uma regra so para "periodo em branco" no arquivo e na tela,
+  sem que apagar o campo troque o tipo da tarefa de forma silenciosa (REQ-06,
+  REQ-11); A.3.2 so exige padrao sugerido e substituivel, o que o valor inicial
+  15 mantem.
+- Alternativa (se o usuario recusar): manter 15 em branco na tela, registrando
+  que A.3.2 permite padrao nas telas e que o arquivo e a excecao (DEC-53).
+  Trocar: `OMITTED_PERIOD = DEFAULT_TASK_PERIOD` em `edit.ts`, reverter a
+  ajuda em `editing/forms.ts` e os testes `simulator.addTask.test.ts` e
+  `forms.test.ts` marcados DEC-60.
+- Consequencias: nada muda no arquivo (REQ-06). REQ-03 perdeu a frase
+  desatualizada sobre telas que recusam periodo 0 (o dialogo de configuracao ja
+  aceita 0, `draft.test.ts`).

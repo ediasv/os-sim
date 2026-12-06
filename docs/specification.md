@@ -55,8 +55,7 @@ Fonte: A.1.3, A.1.4; A.4.4 para aperiodicas no Projeto A.
   TCB: a carga nao aplica mais o periodo padrao (DEC-29 revogada por DEC-53).
   Tarefa esporadica gera um job por instante da sua lista (REQ-11); servidor
   nao gera job proprio. Na simulacao, a inclusao aceita periodo 0 (aperiodica);
-  a caixa de configuracao da tarefa (`src/renderer/features/configuration/draft.ts`)
-  ainda recusa periodo 0.
+  periodo em branco na inclusao tambem cria aperiodica (DEC-60, proposta).
 - Todo job executa ate completar a duracao, mesmo com prazo perdido; a tarefa
   termina quando seu ultimo job conclui.
 - Aceitacao: ativar conforme ingresso e periodo, mantendo jobs anteriores intactos
