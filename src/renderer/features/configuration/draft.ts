@@ -172,6 +172,7 @@ export function saveTask(
                 verdict,
                 result.config.algorithm,
                 result.config.cpuCount,
+                candidate.kind === 'server',
             ),
         ),
     };

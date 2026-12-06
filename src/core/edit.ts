@@ -770,6 +770,7 @@ function includeTask(
                 verdict,
                 algorithm,
                 cpuCount,
+                included.kind === 'server',
             ),
     );
     if (unschedulable !== undefined) return unschedulable;

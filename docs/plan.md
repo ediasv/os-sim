@@ -822,6 +822,12 @@ Issues `[Docs]`, sem fase no Project.
 
 ## Trabalho atual
 
+- Demos de prazo perdido e de servidores sob o teste de escalonabilidade
+  (issue 4 do rascunho, REQ-08, REQ-12, REQ-13; DEC-62 proposta): demos 13 a 17,
+  README dos cenarios com o que a interface mostra em 03 e 07 e aviso de servidor
+  recusado com a consequencia. Demos 01 a 11 mantidos. Verificacao: ver o PR.
+  Pendente: o usuario decide manter ou trocar 03 e 07 e aceitar DEC-62.
+
 - Projeto B implementado e publicado como pilha de 10 PRs em rascunho, #150 a
   #159 (2026-12-03; pilha em 2026-12-04; defesa B em 2026-12-07). Objetivo: B.1 a B.4 (tarefas aperiodica e esporadica, servidores
   BS, PS, DS e SS, teste de escalonabilidade, Gantt e inspecao). Por fatia:
