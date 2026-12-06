@@ -46,11 +46,23 @@ export const ZOOM_STEPS = [50, 75, 100, 150, 200] as const;
 const DEFAULT_ZOOM_INDEX = ZOOM_STEPS.indexOf(100);
 
 /**
- * Steps computed before "Executar tudo" yields to the window (DEC-51). One step
- * per turn keeps the window answering at every tick; longer chunks would be
- * faster, but only with a larger step count per turn.
+ * Steps asked of one `runAll` call during "Executar tudo" (DEC-51). Stays one:
+ * the time slice below, not the step count, decides when the window is yielded.
  */
 export const RUN_CHUNK_STEPS = 1;
+
+/**
+ * Time one turn of "Executar tudo" may compute before yielding to the window
+ * (DEC-61, proposal revising DEC-51): about one frame at 60 Hz, so input and
+ * painting still get a turn roughly every frame however long the run is.
+ */
+export const RUN_FRAME_BUDGET_MS = 12;
+
+/** Clock and yield of "Executar tudo", replaceable so tests need no real time. */
+export interface RunPacing {
+    readonly now?: () => number;
+    readonly yieldToUi?: () => Promise<void>;
+}
 
 /** Message the workspace shows to the user, in the order it should appear. */
 export interface Notice {
@@ -127,7 +139,7 @@ interface PendingEdit {
  * runs the engine (FE-02, FE-DEC-14). Starting publishes snapshot zero without
  * executing `[0, 1)`; "Avançar tick" is the start action until then.
  */
-export function useWorkspace() {
+export function useWorkspace(pacing: RunPacing = {}) {
     const draft = shallowRef<SystemConfig>(DEFAULT_CONFIG);
     const simulation = shallowRef<ReturnType<typeof useSimulation> | null>(
         null,
@@ -252,8 +264,10 @@ export function useWorkspace() {
     }
 
     /** Lets the browser paint and handle input before the next chunk. */
-    const yieldToUi = (): Promise<void> =>
-        new Promise((resolve) => setTimeout(resolve, 0));
+    const now = pacing.now ?? (() => performance.now());
+    const yieldToUi =
+        pacing.yieldToUi ??
+        ((): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0)));
 
     /** The notice that reports how a full run ended, with its tick (DEC-49). */
     function outcomeNotice(
@@ -274,9 +288,10 @@ export function useWorkspace() {
     }
 
     /**
-     * "Executar tudo" (REQ-04, DEC-49, DEC-51): starts when needed, then runs
-     * in chunks until the run ends. Each chunk publishes its cursor, so the
-     * step history stays available for "Voltar tick" once the run is over.
+     * "Executar tudo" (REQ-04, DEC-49, DEC-51, DEC-61): starts when needed, then
+     * runs one step per `runAll` call, as many as fit in the frame budget per
+     * turn, yielding to the window between turns. Every step is recorded, so the
+     * history stays available for "Voltar tick" once the run is over.
      */
     async function runToEnd(): Promise<void> {
         if (!started.value) {
@@ -286,15 +301,19 @@ export function useWorkspace() {
         running.value = true;
         try {
             for (;;) {
-                const outcome = simulation.value!.runAll(RUN_CHUNK_STEPS);
-                if (!outcome.ok) {
-                    settle(outcome);
-                    return;
-                }
-                if (outcome.result.kind !== 'paused') {
-                    notices.value = [outcomeNotice(outcome.result)];
-                    return;
-                }
+                const deadline = now() + RUN_FRAME_BUDGET_MS;
+                // At least one step per turn, so a slow clock never stalls the run.
+                do {
+                    const outcome = simulation.value!.runAll(RUN_CHUNK_STEPS);
+                    if (!outcome.ok) {
+                        settle(outcome);
+                        return;
+                    }
+                    if (outcome.result.kind !== 'paused') {
+                        notices.value = [outcomeNotice(outcome.result)];
+                        return;
+                    }
+                } while (now() < deadline);
                 await yieldToUi();
             }
         } finally {

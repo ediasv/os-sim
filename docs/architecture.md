@@ -2316,6 +2316,31 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
 - Ao fim, a interface mostra aviso com o resultado: concluida (tick final) ou
   bloqueada (tick, motivo e jobs informados pelo nucleo).
 
+### DEC-61: Executar tudo cede a janela por tempo decorrido
+
+- Estado: proposta de 2026-12-06; **aguarda aceite do usuario**. Revisa a
+  DEC-51 no que ela fixa a cessao por quantidade (um passo por turno), que o
+  usuario escolheu. Requisitos: REQ-04, REQ-10. Nao muda resultado, historico
+  nem o contrato de `runAll(maxSteps)`.
+- Problema: um passo por turno custa um quadro por tick (cerca de 16 ms no
+  aplicativo), embora o nucleo calcule um passo em cerca de 0,15 ms. Medido no
+  aplicativo Electron (Xvfb, Node 22): demo 01 (3250 ticks) 68,7 s e demo 08
+  (457 ticks) 3,5 s; sem indicacao de quanto falta.
+- Decisao proposta: a interface continua chamando `runAll` com um passo
+  (`RUN_CHUNK_STEPS = 1`), mas repete a chamada dentro do mesmo turno enquanto
+  nao passar `RUN_FRAME_BUDGET_MS` (12 ms, cerca de um quadro a 60 Hz) e so
+  entao cede a janela. Todo turno calcula ao menos um passo. Mesma sequencia de
+  passos, mesmo historico, "Voltar tick" e controles indisponiveis durante a
+  execucao como na DEC-51; sem barra de progresso nem cancelamento (DEC-49).
+- Justificativa: o orcamento por tempo limita quanto a janela fica sem responder
+  (cerca de um quadro de calculo por turno) independentemente do tamanho da
+  simulacao, e a duracao total passa a depender do nucleo e da pintura, nao de
+  um quadro por tick.
+- Alternativas: bloco fixo de passos (descartado pelo usuario na DEC-51, pois a
+  janela responderia menos em passos caros); exibir progresso (nao feito aqui,
+  alteraria a interface alem do pedido).
+- Verificacao e medicao: ver "Trabalho atual" no plano.
+
 ### DEC-52: Ultimas tarefas restantes suspensas
 
 - Estado: aceita em 2026-11-08 pelo usuario (escolhas: recusar o passo e
