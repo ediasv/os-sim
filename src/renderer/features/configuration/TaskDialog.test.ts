@@ -26,14 +26,14 @@ const button = (wrapper: ReturnType<typeof mount>, text: string) =>
     wrapper.findAll('button').find((b) => b.text() === text);
 
 describe('TaskDialog', () => {
-    it('adds: titled as new, with the id fixed and the default period', () => {
+    it('adds: titled as new, with the suggested id editable and the default period', () => {
         const wrapper = mount(TaskDialog, { props: base });
 
         expect(wrapper.get('[role="dialog"]').text()).toContain(
             'Adicionar tarefa',
         );
         expect(field(wrapper, 'ID').element.value).toBe('2');
-        expect(field(wrapper, 'ID').element.disabled).toBe(true);
+        expect(field(wrapper, 'ID').element.disabled).toBe(false);
         expect(field(wrapper, 'Período').element.value).toBe('15');
         expect(button(wrapper, 'Remover tarefa')).toBeUndefined();
     });
@@ -46,6 +46,7 @@ describe('TaskDialog', () => {
         expect(wrapper.get('[role="dialog"]').text()).toContain(
             'Editar Tarefa 2',
         );
+        expect(field(wrapper, 'ID').element.disabled).toBe(true);
         await button(wrapper, 'Remover tarefa')!.trigger('click');
         expect(wrapper.emitted('remove')).toHaveLength(1);
     });
@@ -73,6 +74,37 @@ describe('TaskDialog', () => {
                 },
             ],
         ]);
+    });
+
+    it('sends the typed id, trimmed, when adding, and keeps the id when editing', async () => {
+        const adding = mount(TaskDialog, { props: base });
+        await field(adding, 'ID').setValue(' PS1 ');
+        await button(adding, 'Aplicar')!.trigger('click');
+        expect(adding.emitted('apply')![0][0]).toMatchObject({ id: 'PS1' });
+
+        const editing = mount(TaskDialog, {
+            props: { ...base, editing: true },
+        });
+        await button(editing, 'Aplicar')!.trigger('click');
+        expect(editing.emitted('apply')![0][0]).toMatchObject({ id: '2' });
+    });
+
+    it('shows the reason about the id at the id field', () => {
+        const wrapper = mount(TaskDialog, {
+            props: {
+                ...base,
+                issues: [
+                    {
+                        field: 'id',
+                        taskIndex: 1,
+                        message: 'O id 2 já está em uso.',
+                    },
+                ],
+            },
+        });
+
+        expect(field(wrapper, 'ID').attributes('aria-invalid')).toBe('true');
+        expect(wrapper.text()).toContain('O id 2 já está em uso.');
     });
 
     it('shows the list of instants only while the period is negative and sends it then', async () => {

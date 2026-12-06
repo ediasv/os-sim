@@ -161,7 +161,7 @@ function admitPass(
             valueKind: 'combined',
             origin: 'schedulability',
             taskId: task.id,
-            message: `Linha ${line}, campo tarefa: ${schedulabilityRefusalMessage(task.id, verdict, config.algorithm, config.cpuCount)}`,
+            message: `Linha ${line}, campo tarefa: ${schedulabilityRefusalMessage(task.id, verdict, config.algorithm, config.cpuCount, task.kind === 'server')}`,
         });
     });
     const acceptsServer = accepted.some((t) => t.kind === 'server');
