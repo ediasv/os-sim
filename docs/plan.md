@@ -855,7 +855,10 @@ Issues `[Docs]`, sem fase no Project.
        sem servidor no RM e no EDF sem prazo; esporadica servida contada no teste
        e DS/SS como C/P (`SPORADIC_COUNTS_WITH_SERVER` em `schedulability.ts`);
        intervalo minimo violado como erro ou aviso (`parseSporadicEvents`); mutex e
-       E/S fora do escopo. Proximo passo: conferir a janela Electron com a demo 11,
+       E/S fora do escopo; desempate A.4.3 entre servidor e periodica de mesma
+       prioridade (proposta [DEC-63](architecture.md#dec-63-desempate-entre-servidor-e-periodica-de-mesma-prioridade-a43),
+       manter o prazo da requisicao; caracterizado em `projectBExample.test.ts`,
+       aguarda resposta do professor e aceitacao). Proximo passo: conferir a janela Electron com a demo 11,
        aprovar DEC-53 a DEC-59 e abrir as issues no GitHub Project.
 
 - #147 implementada, aguardando revisao (2026-11-08): parar a simulacao quando
