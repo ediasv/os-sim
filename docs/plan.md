@@ -827,8 +827,11 @@ Issues `[Docs]`, sem fase no Project.
   branch `feat/rm-periodos-harmonicos`. Demos 19 e 20 carregam o servidor, a
   21 segue recusando e a 07 passa a carregar a tarefa 3. Verificacao:
   `npm test` 1808 passam e 1 ignorado (antes 1788 e 1), `npm run lint` e
-  `npm run typecheck`. Nao verificado: janela Electron, pacote e a entrega
-  enxuta (`npm run verify:submission`). Sem issue nem PR, a pedido do usuario.
+  `npm run typecheck`, `npm run submission` (20 arquivos) e
+  `npm run verify:submission`. Janela Electron em modo de desenvolvimento:
+  demos 07, 19, 20 e 21 carregadas e avancadas tick a tick, com avisos, teto e
+  Gantt como esperado. Nao verificado: edicao durante a simulacao na janela
+  (so testes) e o pacote no ambiente-alvo. Sem issue, a pedido do usuario.
   Proximo passo: revisao do usuario e decisao sobre o DS fora de fase (limite
   registrado em DEC-67).
 
