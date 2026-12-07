@@ -27,7 +27,8 @@ afirma que os modulos planejados ja existem.
   periodica, aperiodica, esporadica) e le os instantes das esporadicas; usado
   pelo validador e pela edicao (DEC-53).
 - [Escalonabilidade](../src/core/schedulability.ts): utilizacao e teto do teste
-  por utilizacao, pelas funcoes puras que a carga e, depois, a edicao usam (DEC-54).
+  por utilizacao, pelas funcoes puras que a carga e, depois, a edicao usam
+  (DEC-54, DEC-67).
 
 - [Snapshot](../src/core/snapshot.ts): estado inicial e copia profunda congelada.
 - [Consistencia](../src/core/consistency.ts): `findInconsistencies` confere os
@@ -2471,6 +2472,7 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
   conferencia da perda de prazo. A inclusao e edicao durante a simulacao e a
   exibicao de U e do teto ficam para a fatia de edicao e interface. A edicao
   foi feita em DEC-59; a exibicao de U e do teto foi feita em DEC-58.
+  O teto RM foi revisto por DEC-67 (periodos harmonicos).
 
 ### DEC-55: Requisicoes, fila compartilhada e aperiodicas sem servidor
 
@@ -2843,3 +2845,47 @@ recalcula este passo a partir do snapshot `t-1` com a lista de edicoes de
   pedido; muda a identidade de tarefa ja referenciada).
 - Verificacao: `TaskDialog.test.ts` (ID editavel so ao adicionar, enviado sem
   espacos, motivo no campo) e `draft.test.ts` (ID repetido recusado).
+
+### DEC-67: Teto RM com periodos harmonicos
+
+- Estado: aceita (decisao do usuario em 2026-12-06). Requisitos: REQ-12,
+  REQ-07. Fonte: capitulo
+  [Como funciona o escalonamento em tempo real](references/como-funciona-escalonamento-em-tempo-real.pdf),
+  secao 2.4.1. Revisa o teto RM de DEC-54.
+- Problema: o teto de Liu & Layland recusava conjuntos escalonaveis com
+  periodos multiplos, como as demos 19 e 20 (10, 20, 40; U = 1,0).
+- Decisao:
+    1. Somente no RM: se os periodos dos termos que entram na soma de
+       utilizacao sao harmonicos, o teto e `m` em vez de
+       `m * n * (2^(1/n) - 1)`. EDF nao muda.
+    2. Harmonico: ordenados os periodos, cada um divide o seguinte. Os termos
+       sao os de DEC-54 (periodica; servidor PS, DS e SS; esporadica so quando
+       conta, com `|periodo|`); BS e aperiodica nao entram.
+    3. `utilizationOf` devolve `harmonic` e `utilizationCeiling` o recebe, de
+       modo que a carga (`admitTask`), a edicao (`judgeChange`) e a inspecao
+       usam o mesmo teto. Os textos dizem "períodos harmônicos" so quando isso
+       muda o teto (RM com mais de um termo).
+    4. Na edicao vale a regra de DEC-59: mudanca que desfaz a harmonia baixa o
+       teto e e recusada se a utilizacao ficar acima dele, mesmo que caia.
+- Alternativa descartada: a leitura literal do capitulo ("todos multiplos do
+  periodo da tarefa mais prioritaria") e falsa. Contraexemplo conferido no
+  motor: RM, quantum 10, 1 CPU, (C=2, P=4), (C=2, P=8), (C=3, P=12): todos
+  multiplos de 4, U = 1,0, e C perde o prazo em t=12 e t=36. Como 8 nao divide
+  12, o teto continua o de Liu & Layland e C e recusada. Teste exato por tempo
+  de resposta tambem ficou fora do escopo.
+- Limites (a condicao "necessaria e suficiente" do capitulo supoe uma CPU,
+  tarefas periodicas independentes e prazo igual ao periodo):
+    - o teste nao olha o prazo (demo 13);
+    - com varias CPUs, `m` segue a regra do professor (teto vezes CPUs) e nao
+      garante os prazos;
+    - o DS preserva capacidade e nao se comporta como tarefa periodica: com
+      `DS1` (5/10, ingresso 0), periodica B (10/20, ingresso 8) e requisicoes
+      de duracao 5 em 8, 10 e 20, o conjunto passa (U = 1,0) e B perde o prazo
+      em t=28. DS contado como `C/P` ja era questao aberta (DEC-54).
+- Consequencias: demos 19 e 20 carregam o servidor; a 21 (10, 20, 28) segue
+  recusando `SS1`. A demo 07 muda: recusada a tarefa 2, os periodos 4 e 20 sao
+  harmonicos e a tarefa 3 passa a entrar (U = 1,0), perdendo o prazo 3 em t=3
+  (revisa o que DEC-62 descreve para a 07; o arquivo nao muda).
+- Verificacao: `src/core/schedulability.test.ts`,
+  `src/core/simulator.edit.schedulability.test.ts`,
+  `src/main/demoConfigs.test.ts` e `SystemInspector.test.ts`.

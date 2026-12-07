@@ -137,14 +137,17 @@ describe('demoConfigs: the directory', () => {
         '15-servidor-ps.txt',
         '16-servidor-ds.txt',
         '17-servidor-ss.txt',
+        '19-figura-2-15-ps-dobrada.txt',
+        '20-figura-2-16-ds-dobrada.txt',
     ])('loads %s without warnings', (name) => {
         expect(load(name).warnings).toEqual([]);
     });
 
     it.each([
         ['03-rm-figura-2-6.txt', ['2'], ['1']],
-        ['07-sobrecarga-prazo-perdido.txt', ['2', '3'], ['1']],
+        ['07-sobrecarga-prazo-perdido.txt', ['2'], ['1', '3']],
         ['12-edf-prazos-professor.txt', ['t05'], ['t01', 't02', 't03', 't04']],
+        ['21-figura-2-17-ss-dobrada.txt', ['SS1'], ['A', 'B', 'C', 'D']],
     ])(
         'loads %s refusing %j in the schedulability test (DEC-54)',
         (name, refused, kept) => {
@@ -645,5 +648,40 @@ describe('17: sporadic server (SS) passes the test and replenishes by consumptio
                 capacity: 5,
             },
         ]);
+    });
+});
+
+describe('19 and 20: harmonic periods admit the server at U = 1 (DEC-67)', () => {
+    it.each([
+        ['19-figura-2-15-ps-dobrada.txt', 'PS1', 30, 31],
+        ['20-figura-2-16-ds-dobrada.txt', 'DS1', 24, 25],
+    ])(
+        '%s serves C and D as the figure does, with no miss',
+        (name, server, from, to) => {
+            const s = run(name, 40);
+
+            expect(s.config.tasks.map((task) => task.id)).toContain(server);
+            expect(s.events.filter((e) => e.kind === 'deadline-miss')).toEqual(
+                [],
+            );
+            expect(s.executions).toEqual(
+                expect.arrayContaining([
+                    expect.objectContaining(
+                        served(ref('C', 0), 10, 12, server),
+                    ),
+                    expect.objectContaining(
+                        served(ref('D', 0), from, to, server),
+                    ),
+                ]),
+            );
+        },
+    );
+});
+
+describe('07: harmony of the accepted periods admits task 3 (DEC-67)', () => {
+    it('loads tasks 1 and 3 (periods 4 and 20) and shows the miss at t=3', () => {
+        const s = run('07-sobrecarga-prazo-perdido.txt', 12);
+
+        expect(of(s, 'deadline-miss')).toEqual([miss(3, ref('3', 0))]);
     });
 });

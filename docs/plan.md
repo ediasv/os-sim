@@ -823,6 +823,18 @@ Issues `[Docs]`, sem fase no Project.
 
 ## Trabalho atual
 
+- Teto RM com periodos harmonicos (REQ-12; DEC-67 aceita, revisa DEC-54), na
+  branch `feat/rm-periodos-harmonicos`. Demos 19 e 20 carregam o servidor, a
+  21 segue recusando e a 07 passa a carregar a tarefa 3. Verificacao:
+  `npm test` 1808 passam e 1 ignorado (antes 1788 e 1), `npm run lint` e
+  `npm run typecheck`, `npm run submission` (20 arquivos) e
+  `npm run verify:submission`. Janela Electron em modo de desenvolvimento:
+  demos 07, 19, 20 e 21 carregadas e avancadas tick a tick, com avisos, teto e
+  Gantt como esperado. Nao verificado: edicao durante a simulacao na janela
+  (so testes) e o pacote no ambiente-alvo. Sem issue, a pedido do usuario.
+  Proximo passo: revisao do usuario e decisao sobre o DS fora de fase (limite
+  registrado em DEC-67).
+
 - Demos de prazo perdido e de servidores sob o teste de escalonabilidade
   (issue #190, PR #195, REQ-08, REQ-12, REQ-13; DEC-62 aceita): demos 13 a 17,
   README dos cenarios com o que a interface mostra em 03 e 07 e aviso de servidor

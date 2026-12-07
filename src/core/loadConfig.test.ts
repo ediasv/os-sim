@@ -654,8 +654,8 @@ describe('schedulability test on load (DEC-54)', () => {
         const result = loaded(
             [
                 'RM;5;1',
-                '1;000001;0;3;4;4',
-                '2;000002;0;1;4;4',
+                '1;000001;0;6;8;8',
+                '2;000002;0;3;12;12',
                 '3;000003;0;1;100;100',
             ].join('\n'),
         );
@@ -677,12 +677,12 @@ describe('schedulability test on load (DEC-54)', () => {
         ]);
     });
 
-    it('warns that requests compete directly when a server is refused (figure 2.15 input under RM)', () => {
+    it('warns that requests compete directly when a server is refused', () => {
         const result = loaded(
             [
                 'RM;100;1',
                 'A;0000FF;0;8;20;20',
-                'B;00AA00;0;16;40;40',
+                'B;00AA00;0;10;25;25',
                 'PS1;888888;0;2;10;10',
                 'C;FF0000;10;2;0;0',
             ].join('\n'),
@@ -697,7 +697,7 @@ describe('schedulability test on load (DEC-54)', () => {
     });
 
     it('does not add the consequence to a refused periodic task', () => {
-        const result = loaded('RM;5;1\n1;000001;0;3;4;4\n2;000002;0;1;4;4');
+        const result = loaded('RM;5;1\n1;000001;0;6;8;8\n2;000002;0;3;12;12');
         expect(result.warnings[0].message).not.toContain('concorrer direto');
     });
 
@@ -748,7 +748,7 @@ describe('schedulability test on load (DEC-54)', () => {
     it('does not exempt a sporadic task for a server that the test refuses', () => {
         // PS1 (U 0,9 with P1) is refused, so S1 must be counted: 0,5 + 0,4 > 0,828.
         const result = loaded(
-            'RM;5;1\n1;000001;0;5;10;10\nS1;000003;0;4;-10;10;0,20\nPS1;000002;0;4;10;10',
+            'RM;5;1\n1;000001;0;5;10;10\nS1;000003;0;10;-25;25;0,50\nPS1;000002;0;10;25;25',
         );
         expect(result.config.tasks.map((t) => t.id)).toEqual(['1']);
         expect(result.warnings.map((w) => w.taskId)).toEqual(['S1', 'PS1']);
@@ -757,11 +757,11 @@ describe('schedulability test on load (DEC-54)', () => {
     it.each([
         [
             'before',
-            'RM;5;1\n1;000001;0;5;10;10\nPS1;000002;0;4;10;10\nS1;000003;0;4;-10;10;0,20',
+            'RM;5;1\n1;000001;0;5;10;10\nPS1;000002;0;10;25;25\nS1;000003;0;10;-25;25;0,50',
         ],
         [
             'after',
-            'RM;5;1\n1;000001;0;5;10;10\nS1;000003;0;4;-10;10;0,20\nPS1;000002;0;4;10;10',
+            'RM;5;1\n1;000001;0;5;10;10\nS1;000003;0;10;-25;25;0,50\nPS1;000002;0;10;25;25',
         ],
     ])(
         'gives the same verdict to a sporadic task with the server listed %s it',
@@ -778,7 +778,7 @@ describe('schedulability test on load (DEC-54)', () => {
         // Pass with the exemption: S1 and 1 are accepted, SS1 is refused, so no
         // server is in the set. Counting S1 (0,35) then refuses 1 and accepts SS1.
         const result = loaded(
-            'RM;20;1\nS1;000003;0;7;-20;20;0,20\n1;000001;0;10;20;20\nSS1;000002;0;8;20;20',
+            'RM;20;1\nS1;000003;0;7;-20;20;0,20\n1;000001;0;15;30;30\nSS1;000002;0;8;20;20',
         );
         expect(result.config.tasks.map((t) => t.id)).toEqual(['S1', 'SS1']);
         expect(result.warnings.map((w) => w.taskId)).toEqual(['1']);

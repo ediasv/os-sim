@@ -189,7 +189,10 @@ describe('saveTask', () => {
     });
 
     it('refuses a task that fails the schedulability test, with the numbers, and changes nothing', () => {
-        const base = withTasks(task('2', 'AAAAAA', { duration: 6 }));
+        // Periods 15 and 10 are not harmonic (DEC-67).
+        const base = withTasks(
+            task('2', 'AAAAAA', { duration: 9, period: 15, deadline: 15 }),
+        );
 
         const result = saveTask(
             base,
@@ -210,7 +213,9 @@ describe('saveTask', () => {
     });
 
     it('says a refused server leaves the requests competing with the periodic tasks, and a periodic task does not', () => {
-        const base = withTasks(task('2', 'AAAAAA', { duration: 6 }));
+        const base = withTasks(
+            task('2', 'AAAAAA', { duration: 9, period: 15, deadline: 15 }),
+        );
         const refuse = (id: string) => {
             const result = saveTask(
                 base,

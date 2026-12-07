@@ -11,6 +11,7 @@ import type {
 } from '../../../core/domain';
 import { key } from '../../../core/helpers/key';
 import {
+    hasHarmonicCeiling,
     utilizationCeiling,
     utilizationOf,
 } from '../../../core/schedulability';
@@ -72,6 +73,8 @@ export interface SystemSchedulability {
     readonly ceiling: number;
     readonly algorithm: AlgorithmId;
     readonly cpuCount: number;
+    /** Whether the ceiling comes from harmonic periods (DEC-67). */
+    readonly harmonic: boolean;
 }
 
 export interface SystemCpu {
@@ -284,7 +287,7 @@ export function projectSystem(
         });
     // A concluded task never asks for the CPU again, so it leaves the sum, as
     // the edit stage counts it (B.3, DEC-59).
-    const { value, terms } = utilizationOf(
+    const utilization = utilizationOf(
         snapshot.tasks
             .filter((tcb) => tcb.status !== 'concluded')
             .map((tcb) => tcb.definition),
@@ -299,11 +302,16 @@ export function projectSystem(
         servers,
         queue,
         schedulability: {
-            utilization: value,
+            utilization: utilization.value,
             ceiling: utilizationCeiling(
                 snapshot.config.algorithm,
                 snapshot.config.cpuCount,
-                terms,
+                utilization.terms,
+                utilization.harmonic,
+            ),
+            harmonic: hasHarmonicCeiling(
+                snapshot.config.algorithm,
+                utilization,
             ),
             algorithm: snapshot.config.algorithm,
             cpuCount: snapshot.config.cpuCount,
