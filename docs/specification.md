@@ -234,12 +234,16 @@ Fonte: B.1.1 a B.1.3, B.2; professor (limite de 100 instantes).
 
 ### REQ-12: Teste de escalonabilidade
 
-Fonte: B.3; professor (teto do algoritmo vezes o numero de CPUs).
+Fonte: B.3; professor (teto do algoritmo vezes o numero de CPUs); capitulo
+2.4.1 (periodos harmonicos).
 
 - Utilizacao: periodica `C/P`; servidor PS, DS e SS `C/P`; BS 0; esporadica
   `C/|periodo|` somente se o sistema nao tem servidor; aperiodica nao entra.
   Teto: EDF `m`; RM `m * n * (2^(1/n) - 1)`, com `n` o numero de termos
   somados; sem termos, aceita (DEC-54).
+- No RM, se os periodos dos termos somados sao harmonicos (ordenados, cada um
+  divide o seguinte), o teto e `m` (DEC-67). Ser multiplo do menor periodo nao
+  basta. As recusas e a inspecao dizem quando o teto e o dos harmonicos.
 - Na carga o teste roda tarefa por tarefa na ordem do arquivo: a tarefa que
   levaria o conjunto acima do teto e recusada (nao entra) e as demais seguem. Cada
   recusa vira aviso em portugues com a utilizacao antes, a utilizacao com a
@@ -251,9 +255,10 @@ Fonte: B.3; professor (teto do algoritmo vezes o numero de CPUs).
   `C/min` ou esta coberta pelo servidor (proposta: coberta); trocar a regra e
   mudar `SPORADIC_COUNTS_WITH_SERVER`.
 - Aceitacao: o exemplo do professor passa com U = 0,667 sob o teto RM 0,757
-  (n = 4); aceita, recusa e tetos RM e EDF com varias CPUs cobertos em
-  `src/core/schedulability.test.ts`; as demos de sobrecarga (03 e 07)
-  carregam com as ultimas tarefas recusadas; a inclusao e as edicoes durante a
+  (n = 4); aceita, recusa, tetos RM e EDF com varias CPUs e periodos
+  harmonicos cobertos em `src/core/schedulability.test.ts`; as demos de
+  sobrecarga carregam com tarefas recusadas (03 recusa a 2; 07 recusa so a 2);
+  as demos 19 e 20 carregam com o servidor e a 21 o recusa; a inclusao e as edicoes durante a
   simulacao (RM e EDF, varias CPUs, tarefa concluida, atomicidade) em
   `src/core/simulator.edit.schedulability.test.ts`.
 

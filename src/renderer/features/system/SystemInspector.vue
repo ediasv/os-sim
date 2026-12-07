@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { CpuOffInterval } from '../../../core/cpuOff';
 import type { JobState } from '../../../core/domain';
+import { ceilingLabel } from '../../../core/schedulability';
 import { formatDeadline } from '../../snapshotQueries';
 import type {
     SystemCpu,
@@ -225,11 +226,13 @@ function offDetail(cpu: SystemCpu): string {
             >
                 Utilização U = {{ decimal(data.schedulability.utilization) }} ·
                 teto {{ decimal(data.schedulability.ceiling) }} ({{
-                    data.schedulability.algorithm
-                }}, {{ data.schedulability.cpuCount }}
-                {{ data.schedulability.cpuCount === 1 ? 'CPU' : 'CPUs' }}) · O
-                teste é suficiente, não exato: ultrapassar o teto não prova que
-                haverá perda de prazo.
+                    ceilingLabel(
+                        data.schedulability.algorithm,
+                        data.schedulability.cpuCount,
+                        data.schedulability.harmonic,
+                    )
+                }}) · O teste é suficiente, não exato: ultrapassar o teto não
+                prova que haverá perda de prazo.
             </p>
         </section>
     </section>

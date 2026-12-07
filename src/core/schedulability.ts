@@ -2,7 +2,8 @@
  * Utilization-based schedulability test of Project B (B.3, DEC-54): a pure
  * function of a set of tasks, the algorithm and the CPU count. The loader
  * applies it task by task; the edit stage uses the same functions so both
- * report the same numbers. The test is sufficient, not exact.
+ * report the same numbers. The test is sufficient, not exact. In RM, harmonic
+ * periods raise the ceiling (DEC-67).
  */
 import type { AlgorithmId, TaskDefinition } from './domain';
 
@@ -27,6 +28,17 @@ export interface Utilization {
     readonly value: number;
     /** Number of terms summed; the RM ceiling depends on it. */
     readonly terms: number;
+    /** Whether the periods of those terms are harmonic (see `areHarmonic`). */
+    readonly harmonic: boolean;
+}
+
+/**
+ * Harmonic periods: once sorted, each one divides the next (DEC-67). Being all
+ * multiples of the smallest is not enough: 4, 8, 12 with U = 1 misses in RM.
+ */
+function areHarmonic(periods: readonly number[]): boolean {
+    const sorted = periods.toSorted((a, b) => a - b);
+    return sorted.every((period, i) => i === 0 || period % sorted[i - 1] === 0);
 }
 
 /**
@@ -45,7 +57,7 @@ export function utilizationOf(
     const hasServer =
         systemHasServer || tasks.some((task) => task.kind === 'server');
     let value = 0;
-    let terms = 0;
+    const periods: number[] = [];
     for (const task of tasks) {
         const counts =
             task.kind === 'periodic' ||
@@ -53,25 +65,50 @@ export function utilizationOf(
             (task.kind === 'sporadic' &&
                 (!hasServer || SPORADIC_COUNTS_WITH_SERVER));
         if (!counts) continue;
-        value += task.duration / Math.abs(task.period);
-        terms++;
+        const period = Math.abs(task.period);
+        value += task.duration / period;
+        periods.push(period);
     }
-    return { value, terms };
+    return { value, terms: periods.length, harmonic: areHarmonic(periods) };
 }
 
 /**
  * Ceiling for `terms` summed terms on `cpuCount` CPUs: EDF `m`; RM
  * `m * n * (2^(1/n) - 1)` (professor: the algorithm's ceiling times the number
- * of CPUs). With no terms the sum is 0, so the ceiling is `m` and anything
- * passes.
+ * of CPUs), or `m` when the periods are harmonic (DEC-67). With no terms the
+ * sum is 0, so the ceiling is `m` and anything passes.
  */
 export function utilizationCeiling(
     algorithm: AlgorithmId,
     cpuCount: number,
     terms: number,
+    harmonic = false,
 ): number {
-    if (algorithm === 'EDF' || terms === 0) return cpuCount;
+    if (algorithm === 'EDF' || harmonic || terms === 0) return cpuCount;
     return cpuCount * terms * (2 ** (1 / terms) - 1);
+}
+
+/**
+ * Whether harmony is what sets the ceiling, so the texts name it only then:
+ * EDF is always `m`, and so is Liu & Layland with a single term.
+ */
+export function hasHarmonicCeiling(
+    algorithm: AlgorithmId,
+    { terms, harmonic }: Utilization,
+): boolean {
+    return algorithm === 'RM' && harmonic && terms > 1;
+}
+
+/** "RM, 1 CPU", naming the harmonic case when it gave the ceiling. */
+export function ceilingLabel(
+    algorithm: AlgorithmId,
+    cpuCount: number,
+    harmonic: boolean,
+): string {
+    const cpus = `${cpuCount} ${cpuCount === 1 ? 'CPU' : 'CPUs'}`;
+    return harmonic
+        ? `${algorithm}, períodos harmônicos, ${cpus}`
+        : `${algorithm}, ${cpus}`;
 }
 
 export interface SchedulabilityVerdict {
@@ -82,6 +119,8 @@ export interface SchedulabilityVerdict {
     readonly after: number;
     /** Ceiling for the set with the candidate included. */
     readonly ceiling: number;
+    /** Whether that ceiling comes from harmonic periods (DEC-67). */
+    readonly harmonic: boolean;
 }
 
 /**
@@ -99,12 +138,20 @@ export function admitTask(
     systemHasServer = false,
 ): SchedulabilityVerdict {
     const before = utilizationOf(accepted, systemHasServer).value;
-    const { value: after, terms } = utilizationOf(
-        [...accepted, candidate],
-        systemHasServer,
+    const now = utilizationOf([...accepted, candidate], systemHasServer);
+    const ceiling = utilizationCeiling(
+        algorithm,
+        cpuCount,
+        now.terms,
+        now.harmonic,
     );
-    const ceiling = utilizationCeiling(algorithm, cpuCount, terms);
-    return { accepted: after <= ceiling + EPSILON, before, after, ceiling };
+    return {
+        accepted: now.value <= ceiling + EPSILON,
+        before,
+        after: now.value,
+        ceiling,
+        harmonic: hasHarmonicCeiling(algorithm, now),
+    };
 }
 
 /** The parameters of a task set the test judges: the tasks and the system. */
@@ -131,11 +178,13 @@ export function judgeChange(
         after.algorithm,
         after.cpuCount,
         now.terms,
+        now.harmonic,
     );
     const wasCeiling = utilizationCeiling(
         before.algorithm,
         before.cpuCount,
         was.terms,
+        was.harmonic,
     );
     const worse =
         now.value > was.value + EPSILON || ceiling < wasCeiling - EPSILON;
@@ -144,15 +193,12 @@ export function judgeChange(
         before: was.value,
         after: now.value,
         ceiling,
+        harmonic: hasHarmonicCeiling(after.algorithm, now),
     };
 }
 
 function decimal(value: number): string {
     return value.toFixed(3).replace('.', ',');
-}
-
-function systemLabel(algorithm: AlgorithmId, cpuCount: number): string {
-    return `${algorithm}, ${cpuCount} ${cpuCount === 1 ? 'CPU' : 'CPUs'}`;
 }
 
 /**
@@ -174,7 +220,7 @@ export function schedulabilityRefusalMessage(
     cpuCount: number,
     isServer = false,
 ): string {
-    const base = `a tarefa ${taskId} foi recusada no teste de escalonabilidade: utilização antes ${decimal(verdict.before)}; com a tarefa ${decimal(verdict.after)}; teto ${decimal(verdict.ceiling)} (${systemLabel(algorithm, cpuCount)}). O teste é suficiente, não exato.`;
+    const base = `a tarefa ${taskId} foi recusada no teste de escalonabilidade: utilização antes ${decimal(verdict.before)}; com a tarefa ${decimal(verdict.after)}; teto ${decimal(verdict.ceiling)} (${ceilingLabel(algorithm, cpuCount, verdict.harmonic)}). O teste é suficiente, não exato.`;
     return isServer ? `${base} ${SERVER_REFUSAL_CONSEQUENCE}` : base;
 }
 
@@ -189,5 +235,5 @@ export function schedulabilityEditRefusalMessage(
     algorithm: AlgorithmId,
     cpuCount: number,
 ): string {
-    return `${change} foi recusada no teste de escalonabilidade: utilização antes ${decimal(verdict.before)}; depois da alteração ${decimal(verdict.after)}; teto ${decimal(verdict.ceiling)} (${systemLabel(algorithm, cpuCount)}). O teste é suficiente, não exato.`;
+    return `${change} foi recusada no teste de escalonabilidade: utilização antes ${decimal(verdict.before)}; depois da alteração ${decimal(verdict.after)}; teto ${decimal(verdict.ceiling)} (${ceilingLabel(algorithm, cpuCount, verdict.harmonic)}). O teste é suficiente, não exato.`;
 }

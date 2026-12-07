@@ -74,10 +74,45 @@ const add = (task: Partial<Extract<EditItem, { kind: 'addTask' }>['task']>) =>
 const ids = (sim: Simulator) =>
     sim.getCurrentSnapshot().tasks.map((tcb) => tcb.definition.id);
 
+describe('inclusion with harmonic periods in RM (DEC-67)', () => {
+    // U = 0.5 + 0.3 = 0.8, periods 10 and 20; the new task takes U to 1.
+    const base = () =>
+        make([
+            line('1', 'AA0001', 0, 5, 10, 10),
+            line('2', 'AA0002', 0, 6, 20, 20),
+        ]);
+
+    it('accepts a harmonic task up to U = 1 and refuses past it', () => {
+        const sim = base();
+        expect(
+            reason(
+                sim,
+                add({ duration: 9, period: 40, deadline: 40, color: 'AA0003' }),
+            ),
+        ).toContain('teto 1,000 (RM, períodos harmônicos, 1 CPU)');
+        edit(
+            sim,
+            add({ duration: 8, period: 40, deadline: 40, color: 'AA0003' }),
+        );
+        expect(ids(sim)).toEqual(['1', '2', '3']);
+    });
+
+    it('refuses a non harmonic task with the same utilization', () => {
+        const sim = base();
+        const message = reason(
+            sim,
+            add({ duration: 6, period: 30, deadline: 30, color: 'AA0003' }),
+        );
+        expect(message).toContain('com a tarefa 1,000; teto 0,780 (RM, 1 CPU)');
+        expect(ids(sim)).toEqual(['1', '2']);
+    });
+});
+
 describe('inclusion judged by the schedulability test (B.3)', () => {
     it('accepts under the RM ceiling and refuses over it, with the numbers', () => {
         // 1 term: ceiling 1; 2 terms: 0.828. U = 0.5 + 0.3 = 0.8 passes.
-        const sim = make([line('1', 'AA0001', 0, 5, 10, 10)]);
+        // Periods 12 and 10 are not harmonic (DEC-67).
+        const sim = make([line('1', 'AA0001', 0, 6, 12, 12)]);
         edit(sim, add({ duration: 3, color: 'AA0002' }));
         expect(ids(sim)).toEqual(['1', '2']);
 
@@ -274,17 +309,21 @@ describe('edits that change the utilization or the ceiling', () => {
         ]);
 
     it('refuses a longer duration that passes the ceiling and accepts one that does not', () => {
-        const sim = rm();
+        // Periods 20 and 30 are not harmonic (DEC-67).
+        const sim = make([
+            line('1', 'AA0001', 0, 6, 20, 20),
+            line('2', 'AA0002', 0, 9, 30, 30),
+        ]);
         const message = reason(sim, {
             kind: 'taskDuration',
             taskId: '1',
-            duration: 6,
+            duration: 12,
         });
         expect(message).toBe(
             'A mudança da duração da tarefa 1 foi recusada no teste de escalonabilidade: utilização antes 0,600; depois da alteração 0,900; teto 0,828 (RM, 1 CPU). O teste é suficiente, não exato.',
         );
-        edit(sim, { kind: 'taskDuration', taskId: '1', duration: 5 });
-        expect(sim.getCurrentSnapshot().tasks[0].definition.duration).toBe(5);
+        edit(sim, { kind: 'taskDuration', taskId: '1', duration: 10 });
+        expect(sim.getCurrentSnapshot().tasks[0].definition.duration).toBe(10);
     });
 
     it('refuses a shorter period that passes the ceiling and accepts one that does not', () => {
@@ -322,7 +361,7 @@ describe('edits that change the utilization or the ceiling', () => {
         const sim = make(
             [
                 line('1', 'AA0001', 0, 4, 10, 10),
-                line('2', 'AA0002', 0, 5, 10, 10),
+                line('2', 'AA0002', 0, 6, 12, 12),
             ],
             'EDF',
         );

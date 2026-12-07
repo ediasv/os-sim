@@ -39,9 +39,9 @@ continuam pendentes na #45.
 | `16-servidor-ds.txt`                 | DS: as mesmas linhas com `DS1`.                                                                                                                       | Sem aviso. Ate t=27: igual ao PS ate 16; A [20, 24), D servida em [24, 25) (a capacidade foi preservada) e A [25, 27); nada e descartado.                                                                                                                                                                                                                                                                                        |
 | `17-servidor-ss.txt`                 | SS: A (2/10), B (6/28), `SS1` (capacidade 5, periodo 40), C (ingresso 9, duracao 2) e D (16, duracao 2). U = 0,539.                                   | Sem aviso. Ate t=57: A [0, 2), B [2, 8), C servida em [9, 10) e [12, 13) (A preempta em 10), D em [16, 18), A [20, 22); `SS1` recupera 2 em 49 (capacidade 3) e 2 em 56 (capacidade 5).                                                                                                                                                                                                                                          |
 | `18-figura-2-14-bs.txt`              | Entrada da figura 2.14 do capitulo (BS), sem alteracao: A 4/10, B 8/20, `BS1`, C chega em 5 e D em 12.                                                | 2 avisos de campo ignorado em `BS1`. Ate t=18: A [0, 4), B [4, 10), A [10, 14), B [14, 16), C servida pelo BS1 em [16, 17) e D em [17, 18); igual ao desenho do capitulo.                                                                                                                                                                                                                                                        |
-| `19-figura-2-15-ps-dobrada.txt`      | Entrada da figura 2.15 (PS) com os tempos dobrados (tick inteiro): A 8/20, B 16/40, `PS1` 2/10, C chega em 10 (duracao 2) e D em 24.                  | **O carregador recusa `PS1`** (U 0,800 -> 1,000; teto RM 0,780), e C e D passam a concorrer direto. A figura (C em [10, 12) e D so em [30, 31), pela capacidade descartada em 0 e 20) so existe no motor, em `servers.figures.test.ts`.                                                                                                                                                                                          |
-| `20-figura-2-16-ds-dobrada.txt`      | Entrada da figura 2.16 (DS), dobrada: as mesmas linhas com `DS1`.                                                                                     | **O carregador recusa `DS1`** (mesmos valores). A figura (C em [10, 12) e D em [24, 25), sem descarte) so existe no motor.                                                                                                                                                                                                                                                                                                       |
-| `21-figura-2-17-ss-dobrada.txt`      | Entrada da figura 2.17 (SS), dobrada: A 2/10, B 12/28, `SS1` 5/20, C chega em 9 e D em 16, ambas de duracao 2.                                        | **O carregador recusa `SS1`** (U 0,629 -> 0,879; teto 0,780). A figura (C em [9, 10) e [12, 13), D em [16, 18), reposicoes em 29 e 36) so existe no motor.                                                                                                                                                                                                                                                                       |
+| `19-figura-2-15-ps-dobrada.txt`      | Entrada da figura 2.15 (PS) com os tempos dobrados (tick inteiro): A 8/20, B 16/40, `PS1` 2/10, C chega em 10 (duracao 2) e D em 24.                  | Sem aviso: periodos 10, 20 e 40 harmonicos, U = 1,0 igual ao teto 1,000 (DEC-67). Ate t=40, como na figura: C servida pelo PS1 em [10, 12) e D so em [30, 31) (capacidade descartada em 0 e 20); nenhuma perda de prazo.                                                                                                                                                                                                         |
+| `20-figura-2-16-ds-dobrada.txt`      | Entrada da figura 2.16 (DS), dobrada: as mesmas linhas com `DS1`.                                                                                     | Sem aviso (mesmos valores, DEC-67). Ate t=40: C servida pelo DS1 em [10, 12) e D em [24, 25), sem descarte; nenhuma perda de prazo.                                                                                                                                                                                                                                                                                              |
+| `21-figura-2-17-ss-dobrada.txt`      | Entrada da figura 2.17 (SS), dobrada: A 2/10, B 12/28, `SS1` 5/20, C chega em 9 e D em 16, ambas de duracao 2.                                        | **O carregador recusa `SS1`** (U 0,629 -> 0,879; teto 0,780; 10, 20 e 28 nao sao harmonicos). A figura (C em [9, 10) e [12, 13), D em [16, 18), reposicoes em 29 e 36) so existe no motor.                                                                                                                                                                                                                                       |
 
 **Figuras 2.14 a 2.17 do capitulo (`18` a `21`):** reproduzem as entradas das
 figuras da secao 2.8.1, para comparar com o capitulo. As demos `14` a `17`
@@ -49,27 +49,31 @@ mostram cada servidor com outros numeros e nao reproduzem as figuras. A 2.14 ja
 e inteira; as figuras 2.15 a 2.17 tem tempos fracionarios (requisicao de 0,5;
 capacidade de 2,5), por isso seus tempos estao dobrados (1 tick = 1 unidade) e a
 forma do escalonamento e a do capitulo na escala 2x. As figuras nao dao prazo ao
-servidor; usa-se o periodo. Em `19` a `21` o teste de escalonabilidade recusa o
-servidor porque o teste e suficiente, nao exato (DEC-54); o capitulo e material
-de apoio, nao requisito (REQ-13).
+servidor; usa-se o periodo. Em `19` e `20` os periodos sao harmonicos e o
+servidor entra com U = 1,0 (DEC-67); em `21` eles nao sao, e o teste recusa o
+servidor porque e suficiente, nao exato (DEC-54). O capitulo e material de
+apoio, nao requisito (REQ-13).
 
 **Teste de escalonabilidade (DEC-54):** a carga recusa a tarefa que passaria do
-teto de utilizacao (aviso com U antes, U com a tarefa e teto). Por isso `03`
+teto de utilizacao (aviso com U antes, U com a tarefa e teto). No RM, com
+periodos harmonicos (cada um divide o seguinte), o teto e o numero de CPUs
+(DEC-67). Por isso `03`
 (U = 1,0 sob RM), `07` (sobrecarga) e `12` (U ~ 1,02 sob EDF) carregam com tarefas recusadas (`12` recusa so `t05`);
 o teste de cada um continua rodando o motor sobre o arquivo sem o teste do
 carregador, para mostrar a perda de prazo. `02` (EDF, U = 1,0) passa.
 
 **O que a interface mostra em `03` e `07` (DEC-62, aceita):** com o teste
 ativo, `03` carrega so a tarefa 1 (a 2 e recusada, U 1,0 contra o teto
-0,828) e `07` so a tarefa 1 (as tarefas 2 e 3 sao recusadas). Cada recusa
+0,828) e `07` carrega as tarefas 1 e 3: a 2 e recusada (U 1,25) e a 3 entra
+porque os periodos 4 e 20 sao harmonicos (U = 1,0, DEC-67). Cada recusa
 aparece como aviso com U antes, U com a tarefa e teto. Logo, a perda de prazo de
-J(2,0) em t=50 (`03`) e as perdas em 3, 6 e 12 (`07`) **nao aparecem** pela
-interface; elas so existem nos testes, que rodam o motor sem o teste do
-carregador. Para ver uma perda de prazo na interface use `13`; para ver cada
-servidor executando requisicoes use `14` a `17`.
-As entradas das figuras 2.15 e 2.17 (`servers.figures.test.ts`) perdem o servidor
-sob RM na carga (PS1: U 0,800 com a tarefa 1,000, teto 0,780); por isso `15` a `17`
-usam cargas menores. Ao recusar um servidor o aviso diz que as aperiodicas
+J(2,0) em t=50 (`03`) e as perdas de J(2,0) e J(2,1) em 6 e 12 (`07`) **nao
+aparecem** pela interface; elas so existem nos testes, que rodam o motor sem o
+teste do carregador. Em `07` a perda de J(3,0) em t=3 aparece. Para ver uma
+perda de prazo na interface use `13`; para ver cada servidor executando
+requisicoes use `14` a `17`.
+A entrada da figura 2.17 (`21`) perde o servidor sob RM na carga; as de 2.15 e
+2.16 (`19` e `20`) passam a carrega-lo com DEC-67. Ao recusar um servidor o aviso diz que as aperiodicas
 e esporadicas passam a concorrer direto com as periodicas (DEC-55).
 
 Para ver os problemas semanticos de `10` depois de corrigi-lo, corrija as duas

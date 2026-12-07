@@ -71,12 +71,33 @@ function data(overrides: Partial<SystemData> = {}): SystemData {
             ceiling: 0.828,
             algorithm: 'RM',
             cpuCount: 1,
+            harmonic: false,
         },
         ...overrides,
     };
 }
 
 describe('SystemInspector', () => {
+    it('says when the ceiling comes from harmonic periods (DEC-67)', () => {
+        const wrapper = mount(SystemInspector, {
+            props: {
+                data: data({
+                    schedulability: {
+                        utilization: 1,
+                        ceiling: 1,
+                        algorithm: 'RM',
+                        cpuCount: 1,
+                        harmonic: true,
+                    },
+                }),
+            },
+        });
+
+        expect(wrapper.get('[data-testid="schedulability"]').text()).toContain(
+            'teto 1,000 (RM, períodos harmônicos, 1 CPU)',
+        );
+    });
+
     it('shows the snapshot tick as the panel header', () => {
         const wrapper = mount(SystemInspector, { props: { data: data() } });
 

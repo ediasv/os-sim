@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { requireValidConfig } from './config';
+import { createSimulator } from './createSimulator';
+import { DEFAULT_CONFIG } from './domain';
 import { withDerivedShape } from './taskKind';
 import {
     admitTask,
+    judgeChange,
+    schedulabilityEditRefusalMessage,
     schedulabilityRefusalMessage,
     utilizationCeiling,
     utilizationOf,
@@ -33,18 +38,18 @@ describe('utilizationOf', () => {
 
     it('gives BS and aperiodic tasks no term', () => {
         const result = utilizationOf([task('BS1', 3, 7), task('x', 2, 0)]);
-        expect(result).toEqual({ value: 0, terms: 0 });
+        expect(result).toMatchObject({ value: 0, terms: 0 });
     });
 
     it('counts a sporadic task as C/|period| only while no server exists', () => {
         const sporadic = task('s', 2, -10, '0,10');
         expect(utilizationOf([sporadic]).value).toBeCloseTo(0.2);
-        expect(utilizationOf([sporadic, task('SS1', 1, 10)])).toEqual({
+        expect(utilizationOf([sporadic, task('SS1', 1, 10)])).toMatchObject({
             value: expect.closeTo(0.1),
             terms: 1,
         });
         // A BS is a server too, so it covers the sporadic task.
-        expect(utilizationOf([sporadic, task('BS1', 1, 1)])).toEqual({
+        expect(utilizationOf([sporadic, task('BS1', 1, 1)])).toMatchObject({
             value: 0,
             terms: 0,
         });
@@ -54,7 +59,10 @@ describe('utilizationOf', () => {
 describe('systemHasServer', () => {
     it('releases a sporadic task for a server that is not in the tested set', () => {
         const sporadic = task('s', 2, -10, '0,10');
-        expect(utilizationOf([sporadic], true)).toEqual({ value: 0, terms: 0 });
+        expect(utilizationOf([sporadic], true)).toMatchObject({
+            value: 0,
+            terms: 0,
+        });
         expect(
             admitTask([], task('s', 20, -10, '0,10'), 'EDF', 1, true).accepted,
         ).toBe(true);
@@ -79,7 +87,7 @@ describe('utilizationCeiling', () => {
 
 describe('admitTask', () => {
     it('accepts a task that keeps the set under the ceiling', () => {
-        const verdict = admitTask([task('a', 1, 4)], task('b', 1, 4), 'RM', 1);
+        const verdict = admitTask([task('a', 2, 8)], task('b', 3, 12), 'RM', 1);
         expect(verdict.accepted).toBe(true);
         expect(verdict.before).toBeCloseTo(0.25);
         expect(verdict.after).toBeCloseTo(0.5);
@@ -92,7 +100,7 @@ describe('admitTask', () => {
     });
 
     it('refuses a task that would pass the ceiling', () => {
-        const verdict = admitTask([task('a', 3, 4)], task('b', 1, 4), 'RM', 1);
+        const verdict = admitTask([task('a', 6, 8)], task('b', 3, 12), 'RM', 1);
         expect(verdict.accepted).toBe(false);
     });
 
@@ -117,14 +125,14 @@ describe('admitTask', () => {
 
 describe('schedulabilityRefusalMessage', () => {
     it('names the task, both utilizations and the ceiling in Portuguese', () => {
-        const verdict = admitTask([task('a', 3, 4)], task('b', 1, 4), 'RM', 1);
+        const verdict = admitTask([task('a', 6, 8)], task('b', 3, 12), 'RM', 1);
         expect(schedulabilityRefusalMessage('b', verdict, 'RM', 1)).toBe(
             'a tarefa b foi recusada no teste de escalonabilidade: utilização antes 0,750; com a tarefa 1,000; teto 0,828 (RM, 1 CPU). O teste é suficiente, não exato.',
         );
     });
 
     it('says a refused server leaves the requests competing directly with the periodic tasks', () => {
-        const set = [task('a', 4, 10), task('b', 8, 20)];
+        const set = [task('a', 4, 10), task('b', 10, 25)];
         const verdict = admitTask(set, task('PS1', 2, 10), 'RM', 1);
         expect(verdict.accepted).toBe(false);
 
@@ -142,5 +150,127 @@ describe('schedulabilityRefusalMessage', () => {
         expect(
             schedulabilityRefusalMessage('PS1', verdict, 'RM', 1),
         ).not.toContain('concorrer direto');
+    });
+});
+
+describe('harmonic periods in RM (DEC-67)', () => {
+    it('are harmonic only when each sorted period divides the next', () => {
+        const harmonic = (...periods: number[]) =>
+            utilizationOf(periods.map((p, i) => task(`t${i}`, 1, p))).harmonic;
+        expect(harmonic(40, 10, 20)).toBe(true);
+        expect(harmonic(5, 5, 10)).toBe(true);
+        expect(harmonic(10, 20, 30)).toBe(false);
+        // All multiples of the smallest, but 8 does not divide 12.
+        expect(harmonic(4, 8, 12)).toBe(false);
+    });
+
+    it('look only at the periods of the summed terms', () => {
+        const chain = [task('a', 1, 10), task('b', 1, 20)];
+        const odd = [task('x', 1, 0), task('BS1', 1, 7)];
+        expect(utilizationOf([...chain, ...odd]).harmonic).toBe(true);
+        expect(utilizationOf([...chain, task('PS1', 1, 7)]).harmonic).toBe(
+            false,
+        );
+        const sporadic = task('s', 1, -7, '0,10');
+        expect(utilizationOf([...chain, sporadic]).harmonic).toBe(false);
+        expect(utilizationOf([...chain, sporadic], true).harmonic).toBe(true);
+        expect(
+            utilizationOf([...chain, task('s2', 1, -40, '0,40')]).harmonic,
+        ).toBe(true);
+    });
+
+    it('raise the RM ceiling to m and leave EDF alone', () => {
+        expect(utilizationCeiling('RM', 1, 3, true)).toBe(1);
+        expect(utilizationCeiling('RM', 3, 3, true)).toBe(3);
+        expect(utilizationCeiling('EDF', 2, 3, true)).toBe(2);
+        expect(utilizationCeiling('EDF', 2, 3, false)).toBe(2);
+    });
+
+    it('accept up to U = m and refuse past it', () => {
+        const set = [task('a', 8, 20), task('b', 16, 40)];
+        const verdict = admitTask(set, task('PS1', 2, 10), 'RM', 1);
+        expect(verdict).toMatchObject({ accepted: true, harmonic: true });
+        expect(verdict.after).toBeCloseTo(1);
+        expect(verdict.ceiling).toBe(1);
+        expect(admitTask(set, task('PS1', 3, 10), 'RM', 1).accepted).toBe(
+            false,
+        );
+    });
+
+    it('accept up to U = m on several CPUs', () => {
+        const set = [task('a', 10, 10), task('b', 10, 20)];
+        expect(admitTask(set, task('c', 20, 40), 'RM', 2).accepted).toBe(true);
+        expect(admitTask(set, task('c', 21, 40), 'RM', 2).accepted).toBe(false);
+    });
+
+    it('keep Liu & Layland for 10, 20, 30', () => {
+        const set = [task('a', 4, 10), task('b', 8, 20)];
+        const verdict = admitTask(set, task('c', 6, 30), 'RM', 1);
+        expect(verdict).toMatchObject({ accepted: false, harmonic: false });
+        expect(verdict.ceiling).toBeCloseTo(0.7798, 4);
+    });
+
+    // The literal reading of the chapter ("all multiples of the smallest")
+    // would accept this set, and C misses its deadline (see the DEC).
+    it('refuse the third task of (2,4), (2,8), (3,12), with U = 1', () => {
+        const set = [task('A', 2, 4), task('B', 2, 8)];
+        const verdict = admitTask(set, task('C', 3, 12), 'RM', 1);
+        expect(verdict).toMatchObject({ accepted: false, harmonic: false });
+        expect(verdict.after).toBeCloseTo(1);
+        expect(verdict.ceiling).toBeCloseTo(0.7798, 4);
+    });
+
+    it('shows that C of that set really misses at 12 and 36 under RM', () => {
+        const sim = createSimulator(
+            requireValidConfig({
+                ...DEFAULT_CONFIG,
+                algorithm: 'RM',
+                quantum: 10,
+                cpuCount: 1,
+                tasks: [
+                    task('A', 2, 4),
+                    { ...task('B', 2, 8), color: '000001' },
+                    { ...task('C', 3, 12), color: '000002' },
+                ],
+            }),
+        );
+        for (let i = 0; i < 37; i++) sim.tick();
+        const misses = sim
+            .getCurrentSnapshot()
+            .events.flatMap((event) =>
+                event.kind === 'deadline-miss' ? [event.time] : [],
+            );
+        expect(misses).toEqual([12, 36]);
+    });
+
+    it('say in the refusal that the ceiling is the harmonic one', () => {
+        const set = [task('a', 8, 20), task('b', 16, 40)];
+        const verdict = admitTask(set, task('c', 3, 10), 'RM', 1);
+        expect(schedulabilityRefusalMessage('c', verdict, 'RM', 1)).toContain(
+            'teto 1,000 (RM, períodos harmônicos, 1 CPU). O teste é suficiente, não exato.',
+        );
+        expect(
+            schedulabilityEditRefusalMessage('a mudança', verdict, 'RM', 1),
+        ).toContain('(RM, períodos harmônicos, 1 CPU)');
+    });
+
+    it('do not name harmony where it does not change the ceiling', () => {
+        // One term: Liu & Layland is already m. EDF: always m.
+        expect(admitTask([], task('a', 1, 4), 'RM', 1).harmonic).toBe(false);
+        expect(
+            admitTask([task('a', 1, 4)], task('b', 1, 8), 'EDF', 1).harmonic,
+        ).toBe(false);
+    });
+
+    it('refuse an edit that breaks the harmony of a set over L&L', () => {
+        const system = (period: number) => ({
+            tasks: [task('a', 5, 10), task('b', 10, period)],
+            algorithm: 'RM' as const,
+            cpuCount: 1,
+        });
+        // U falls from 1 to 0.9, but the ceiling falls to 0.828.
+        const verdict = judgeChange(system(20), system(25));
+        expect(verdict).toMatchObject({ accepted: false, harmonic: false });
+        expect(judgeChange(system(20), system(40)).accepted).toBe(true);
     });
 });
